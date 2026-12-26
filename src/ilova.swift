@@ -228,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let msg =
                 samples.count < 8000
                 ? tr("Слишком коротко — говорите хотя бы секунду", "Too short — speak for at least a second")
-                : tr("Речь не распознана — говорите громче", "No speech detected — speak louder")
+                : Prefs.nutqTili.tanilmadi
             overlay.vaqtincha("⚠️ \(msg)", soniya: 3.5)
             scheduleIdleUnload()
             return

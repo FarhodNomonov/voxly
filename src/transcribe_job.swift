@@ -162,7 +162,7 @@ final class TranskripsiyaIshi {
         }
 
         guard !hammaSegmentlar.isEmpty else {
-            xato(tr("В файле не найдено речи.", "No speech found in the file.")); return
+            xato(Prefs.nutqTili.tanilmadi + "."); return
         }
 
         RubaiLog.write(

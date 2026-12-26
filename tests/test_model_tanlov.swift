@@ -13,6 +13,7 @@ func modelTanlovTestlari() {
 
     testQosh("model — build aynan shu fayllarni ilovaga qoʻyadi") {
         let ildiz = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        tengmi("boʻsh natija xabari tilni aytadi", Set(NutqTili.allCases.map(\.tanilmadi)).count, 3)
         func matn(_ y: String) -> String {
             (try? String(contentsOf: ildiz.appendingPathComponent(y), encoding: .utf8)) ?? ""
         }

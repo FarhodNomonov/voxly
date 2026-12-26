@@ -161,10 +161,7 @@ void App::onResult(const TranscribeResult& r) {
     SetTimer(hwnd_, kQaytaTaymer, kQaytaKutishMs, nullptr);
 
     if (r.text.empty()) {
-        overlay_.show(
-            OverlayIcon::Warning,
-            tr(L"Речь не распознана — говорите громче", L"No speech detected — speak louder"),
-            3500);
+        overlay_.show(OverlayIcon::Warning, tanilmadi(settings_.nutqTili), 3500);
         return;
     }
 

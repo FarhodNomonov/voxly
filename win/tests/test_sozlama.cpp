@@ -38,6 +38,9 @@ void nutqTiliTestlari() {
             S(modelFayli(NutqTili::Rus)) == L"en-ru-uk.tzf" &&
                 S(modelFayli(NutqTili::Ingliz)) == L"en-ru-uk.tzf");
     tekshir(L"model: oʻzbek alohida", S(modelFayli(NutqTili::Ozbek)) == L"uz.tzf");
+    tekshir(L"model: boʻsh natija xabari tilni aytadi",
+            tanilmadi(NutqTili::Rus) != tanilmadi(NutqTili::Ozbek) &&
+                tanilmadi(NutqTili::Rus) != tanilmadi(NutqTili::Ingliz));
     tekshir(L"model: til kodlari",
             std::string(modelTilKodi(NutqTili::Rus)) == "ru" &&
                 std::string(modelTilKodi(NutqTili::Ingliz)) == "en" &&

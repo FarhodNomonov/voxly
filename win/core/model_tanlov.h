@@ -7,6 +7,7 @@
 #pragma once
 
 #include "config.h"  // NutqTili
+#include "ui_tili.h"
 
 namespace rubai {
 
@@ -26,6 +27,23 @@ inline const char* modelTilKodi(NutqTili til) {
         case NutqTili::Ozbek: return "uz-Latin-Russian";
     }
     return "ru";
+}
+
+// Natija boʻsh chiqqanda koʻrsatiladi. Dvigatel boshqa tildagi nutqqa aynan
+// BOʻSH matn qaytaradi — «говорите громче» deyish odamni adashtirardi.
+inline std::wstring tanilmadi(NutqTili til) {
+    switch (til) {
+        case NutqTili::Rus:
+            return tr(L"Речь не распознана. Язык речи сейчас: русский",
+                      L"No speech recognized. Speech language: Russian");
+        case NutqTili::Ingliz:
+            return tr(L"Речь не распознана. Язык речи сейчас: английский",
+                      L"No speech recognized. Speech language: English");
+        case NutqTili::Ozbek:
+            return tr(L"Речь не распознана. Язык речи сейчас: узбекский",
+                      L"No speech recognized. Speech language: Uzbek");
+    }
+    return {};
 }
 
 }  // namespace rubai

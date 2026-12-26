@@ -32,6 +32,20 @@ enum NutqTili: String, CaseIterable {
         }
     }
 
+    /// Natija boʻsh chiqqanda koʻrsatiladi. Dvigatel boshqa tildagi nutqqa
+    /// aynan BOʻSH matn qaytaradi (oʻlchandi: inglizcha gap ruscha rejimda) —
+    /// «говорите громче» deyish odamni adashtirardi.
+    var tanilmadi: String {
+        switch self {
+        case .rus:
+            return tr("Речь не распознана. Язык речи сейчас: русский", "No speech recognized. Speech language: Russian")
+        case .ingliz:
+            return tr("Речь не распознана. Язык речи сейчас: английский", "No speech recognized. Speech language: English")
+        case .ozbek:
+            return tr("Речь не распознана. Язык речи сейчас: узбекский", "No speech recognized. Speech language: Uzbek")
+        }
+    }
+
     /// Yangi oʻrnatishdagi tanlov.
     static let standart: NutqTili = .rus
 }

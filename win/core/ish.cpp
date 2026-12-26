@@ -226,7 +226,7 @@ void TranskripsiyaIshi::Ichki::ishla() {
     }
 
     if (hammasi.empty()) {
-        xato(tr(L"В файле не найдено речи.", L"No speech found in the file."));
+        xato(tanilmadi(Engine::instance().nutqTili()) + L".");
         return;
     }
 
