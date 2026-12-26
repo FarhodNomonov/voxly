@@ -27,7 +27,7 @@ jobs:
       - name: Windows testlari (macOS'da)
         run: ./win/tests/mac/sinov.sh
 
-      - name: Windows (whisper) parametrlari va model pinlari
+      - name: Nutq dvigateli ikki platformada bir xil
         run: ./win/tests/mac/parametr-tekshir.sh
 
       - name: Matn boʻluvchi va formatlash — korpus diff
@@ -91,3 +91,61 @@ jobs:
           test -s "$APP/Contents/Resources/Litsenziyalar.txt"
           for f in en-ru-uk.tzf uz.tzf silero_vad.onnx; do test -s "$APP/Contents/Resources/$f"; done
           codesign --verify --verbose=2 "$APP"
+
+  windows:
+    name: Windows ilovasi (x64)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llvm-mingw versiyasi
+        id: llvm
+        run: echo "versiya=$(grep '^LLVM_MINGW_VERSIYA=' scripts/bogliqliklar.env | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: llvm-mingw
+        run: |
+          V='${{ steps.llvm.outputs.versiya }}'
+          curl -fsSL -o /tmp/llvm-mingw.tar.xz \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$V/llvm-mingw-$V-ucrt-macos-universal.tar.xz"
+          mkdir -p ~/llvm-mingw
+          tar -xf /tmp/llvm-mingw.tar.xz -C ~/llvm-mingw --strip-components 1
+
+      - name: Yigʻish va arxiv
+        run: |
+          rustup target add x86_64-pc-windows-gnullvm
+          command -v ninja || brew install ninja
+          TOOLCHAIN="$HOME/llvm-mingw" ./win/build-mac.sh x64
+          ./win/tools/zip-yasa.sh x64
+          mkdir chiqish
+          cp dist/*-win-x64-portable.zip win/build-x64/voxly-testlar.exe win/build-x64/rubai-cli.exe chiqish/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voxly-win-x64
+          path: chiqish/
+
+  windows-sinov:
+    name: Haqiqiy Windows'da sinov
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voxly-win-x64
+          path: chiqish
+
+      - name: Testlar, nutq, ilovaning ochilishi
+        shell: powershell
+        run: |
+          $zip = (Get-ChildItem chiqish\*.zip | Select-Object -First 1).FullName
+          .\win\tests\windows-sinov.ps1 -Zip $zip -Vositalar (Resolve-Path chiqish).Path -Natija natija
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-sinov
+          path: natija/

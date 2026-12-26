@@ -3,8 +3,8 @@
 // Ilovaning oʻzi emas: core/ dagi kod toʻgʻri ishlayotganini tasdiqlaydi
 // (model yuklash, transkripsiya, signal tekshiruvi, log).
 //
-//   rubai-cli <audio> [--cpu] [--til uz|ru|en] [--model <yoʻl>] [--segmentlar]
-//             --til: nutq tili va shu tilning modeli (standart — uz)
+//   rubai-cli <audio> [--til ru|en|uz] [--lugat "Улугбек, Voxly"] [--segmentlar]
+//             --til: nutq tili (standart — ru); modellar — exe yonidagi `models\`
 //   rubai-cli --mics                 mikrofonlar roʻyxati
 //   rubai-cli --record <soniya>      mikrofondan yozib transkripsiya qilish
 //             [--saqla <fayl.wav>]   yozuvni WAV qilib ham saqlaydi (oʻlchov uchun)
@@ -28,7 +28,6 @@
 #include "../core/saqlanmagan.h"
 #include "../core/util.h"
 #include "../core/wav.h"
-#include "whisper_bridge.h"
 
 using namespace rubai;
 
@@ -86,18 +85,14 @@ int listMics() {
 int wmain(int argc, wchar_t** argv) {
     logInit();
 
-    std::wstring audioPath, modelPath, micId, saqlaYoli;
-    bool useGpu = true;
+    std::wstring audioPath, lugat, micId, saqlaYoli;
     bool segmentlar = false;
     int recordSeconds = 0;
-    // Standart — oʻzbek: VM sinov skriptlari (`tests/vm/testlar.cmd`) shunday yozilgan.
-    NutqTili til = NutqTili::Ozbek;
+    NutqTili til = NutqTili::Rus;
 
     for (int i = 1; i < argc; i++) {
         std::wstring a = argv[i];
-        if (a == L"--cpu") {
-            useGpu = false;
-        } else if (a == L"--mics") {
+        if (a == L"--mics") {
             return listMics();
         } else if (a == L"--record" && i + 1 < argc) {
             recordSeconds = _wtoi(argv[++i]);
@@ -108,9 +103,9 @@ int wmain(int argc, wchar_t** argv) {
         } else if (a == L"--segmentlar") {
             segmentlar = true;
         } else if (a == L"--til" && i + 1 < argc) {
-            til = nutqTiliKoddan(argv[++i], NutqTili::Ozbek);
-        } else if (a == L"--model" && i + 1 < argc) {
-            modelPath = argv[++i];
+            til = nutqTiliKoddan(argv[++i], til);
+        } else if (a == L"--lugat" && i + 1 < argc) {
+            lugat = argv[++i];
         } else if (!a.empty() && a[0] != L'-') {
             audioPath = a;
         }
@@ -118,7 +113,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (audioPath.empty() && recordSeconds <= 0) {
         print(L"Ishlatish:");
-        print(L"  rubai-cli <audio> [--cpu] [--til uz|ru|en] [--model <yoʻl>] [--segmentlar]");
+        print(L"  rubai-cli <audio> [--til ru|en|uz] [--lugat <soʻzlar>] [--segmentlar]");
         print(L"  rubai-cli --mics");
         print(L"  rubai-cli --record <soniya> [--mic <id>] [--saqla <fayl.wav>]");
         return 2;
@@ -170,25 +165,20 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     Engine& engine = Engine::instance();
-    if (!modelPath.empty()) engine.setModelPath(modelPath);
-    engine.setUseGpu(useGpu);
     engine.setNutqTili(til);
+    engine.setLugat(lugat);
 
-    const std::wstring resolved = modelPath.empty() ? Engine::findModel(til) : modelPath;
-    print(L"model: " + (resolved.empty() ? L"TOPILMADI" : resolved));
+    const std::wstring model = Engine::findModel(til);
+    print(L"model: " + (model.empty() ? L"TOPILMADI" : model));
 
     if (segmentlar) {
-        // Studiya yoʻli: segment API + matn formatlash. `engine` navbatidan
-        // oʻtmaydi, chunki bu vosita bitta oqimda ishlaydi va boshqa hech
-        // kim modelga tegmaydi.
+        // Studiya yoʻli: segment API + matn formatlash.
         const std::vector<float> tayyor = prepareSamples(pcm);
         std::vector<Segment> segs;
         std::wstring segXato;
-        const int rc =
-            engine.transcribeSegments(tayyor, nullptr, nullptr, nullptr, nullptr, segs, segXato);
+        const int rc = engine.transcribeSegments(tayyor, nullptr, nullptr, segs, segXato);
         if (rc != 0) {
-            print(L"XATO: segment API " + std::to_wstring(rc) + L" — " +
-                  (segXato.empty() ? toWide(rubai_last_error()) : segXato));
+            print(L"XATO: segment API " + std::to_wstring(rc) + L" — " + segXato);
             engine.shutdown();
             return 1;
         }
@@ -211,8 +201,8 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    swprintf(info, 256, L"backend: %s, %.2fs (%.2fx realtime)", engine.backendName().c_str(),
-             r.seconds, check.seconds > 0 ? r.seconds / check.seconds : 0.0);
+    swprintf(info, 256, L"%.2fs (%.2fx realtime)", r.seconds,
+             check.seconds > 0 ? r.seconds / check.seconds : 0.0);
     print(info);
     print(L"");
     print(r.text.empty() ? L"(nutq aniqlanmadi)" : r.text);

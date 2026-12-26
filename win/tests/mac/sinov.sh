@@ -9,7 +9,7 @@
 # Bu skript esa bir soniyada javob beradi va kundalik ishda shu ishlatiladi.
 #
 # NIMA QAMRALADI: `matn_format`, `vaqt_format`, `json`, `llm_sof`,
-# `saqlanmagan`, sozlamalar va ovozni boʻlaklash — ular Win32 API'ga faqat bir
+# `saqlanmagan`, sozlamalar va nutq matni (`nutq_matn.c`) — ular Win32 API'ga faqat bir
 # necha joyda tegadi va u yerlar
 # `win/tests/mac/windows.h` qalqoni bilan yopilgan.
 #
@@ -22,8 +22,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CHIQISH="${TMPDIR:-/tmp}/voxly-mac-sinov"
 
-# Ovozni boʻlaklash (S12) — sof C, macOS nusxasi bilan bayt-bayt bir xil.
-clang -std=c99 -O2 -Wall -Wextra -c "$ROOT/src/nutq_bolaklari.c" -o "$CHIQISH-nutq.o"
+# Nutq matni qoidalari — sof C, macOS bilan umumiy fayl.
+clang -O2 -Wall -Wextra -c "$ROOT/src/nutq_matn.c" -o "$CHIQISH-nutq.o"
 
 clang++ -std=c++20 -O1 -Wall -Wextra \
     -I"$ROOT/win/tests/mac" \

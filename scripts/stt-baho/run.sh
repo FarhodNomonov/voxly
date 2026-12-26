@@ -43,7 +43,7 @@ if [ "$GPU" = "0" ]; then BIN="$ISH/harness/bin/kotib-sinov-cpu"; SUF="_cpu"; fi
 # binar bilan oʻlchash ilovaning hozirgi xulqini aks ettirmaydi.
 qayta=0
 [ -x "$BIN" ] || qayta=1
-for f in "$ROOT/src/whisper_bridge.c" "$ROOT/src/media_decode.swift" "$ROOT/src/audio_util.swift" \
+for f in "$W/harness/whisper_bridge.c" "$ROOT/src/media_decode.swift" "$ROOT/src/audio_util.swift" \
          "$ROOT/src/text_format.swift" "$W/harness/main.swift"; do
     [ "$f" -nt "$BIN" ] && qayta=1
 done

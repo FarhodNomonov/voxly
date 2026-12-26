@@ -84,8 +84,6 @@ Settings loadSettings() {
                 s.insertMode = (val == L"type") ? InsertMode::Type : InsertMode::Paste;
             else if (key == L"autoStart")
                 s.autoStart = (val == L"1");
-            else if (key == L"useGpu")
-                s.useGpu = (val == L"1");
             else if (key == L"idleUnloadSeconds")
                 s.idleUnloadSeconds = std::stoi(val);
             else if (key == L"didOnboard")
@@ -96,6 +94,8 @@ Settings loadSettings() {
                 s.uiTili = uiTiliKoddan(val);
             else if (key == L"nutq.tili")
                 s.nutqTili = nutqTiliKoddan(val, s.nutqTili);
+            else if (key == L"nutq.lugat")
+                s.lugat = val;
             else if (key == L"diagnostikaTugash")
                 s.diagnostikaTugash = std::stoll(val);
             else if (key == L"llm.provayder")
@@ -133,12 +133,12 @@ bool saveSettings(const Settings& s) {
       << L"mic.deviceName=" << s.micDeviceName << L"\n"
       << L"insertMode=" << (s.insertMode == InsertMode::Type ? L"type" : L"paste") << L"\n"
       << L"autoStart=" << (s.autoStart ? 1 : 0) << L"\n"
-      << L"useGpu=" << (s.useGpu ? 1 : 0) << L"\n"
       << L"idleUnloadSeconds=" << s.idleUnloadSeconds << L"\n"
       << L"didOnboard=" << (s.didOnboard ? 1 : 0) << L"\n"
       << L"oddiyApostrof=" << (s.oddiyApostrof ? 1 : 0) << L"\n"
       << L"ui.tili=" << uiTiliKodi(s.uiTili) << L"\n"
       << L"nutq.tili=" << nutqTiliKodi(s.nutqTili) << L"\n"
+      << L"nutq.lugat=" << s.lugat << L"\n"
       << L"diagnostikaTugash=" << s.diagnostikaTugash << L"\n"
       << L"llm.provayder=" << toWide(s.llmProvayder) << L"\n"
       << L"llm.baseURL=" << s.llmBaseURL << L"\n"

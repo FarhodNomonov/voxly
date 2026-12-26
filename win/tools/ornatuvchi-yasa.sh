@@ -7,8 +7,7 @@
 # Natija: `dist/Voxly-<versiya>-win-setup.exe` — YAGONA fayl:
 #   • x64 va ARM64 binarlari ikkalasi ham ichida, oʻrnatish paytida mosi
 #     tanlanadi (`IsArm64`);
-#   • nutq modeli ICHIDA EMAS — ilova uni tanlangan nutq tili uchun birinchi
-#     ishga tushganda oʻzi yuklaydi (`win/core/model_yuklovchi.cpp`).
+#   • nutq modellari ham ichida (76 MB) — ilova hech narsa yuklamaydi.
 #
 # NEGA VM: `iscc.exe` faqat Windows'da ishlaydi va macOS'da Wine talab
 # qiladi. Windows 11 ARM VM'ida esa u emulyatsiya orqali muammosiz ishlaydi,
@@ -31,7 +30,7 @@ PORT="${KOTIB_VM_PORT:-2222}"
 KALIT="${KOTIB_VM_KEY:-$HOME/Developer/.vm/kotib_vm_key}"
 
 if [ $# -gt 0 ]; then
-    echo "nomaʼlum parametr: $1 (--model endi yoʻq: oʻrnatuvchi modelsiz)" >&2
+    echo "nomaʼlum parametr: $1 (modellar win/build-<arch>/models dan olinadi)" >&2
     exit 2
 fi
 
@@ -54,7 +53,8 @@ fi
 qadam "Manbalar VM'ga koʻchirilmoqda"
 "$WIN" "rmdir /s /q $MEHMON 2>nul & mkdir $MEHMON\\win\\installer & mkdir $MEHMON\\dist" >/dev/null 2>&1 || true
 kochir "$ROOT/win/installer/rubai.iss" kotib@127.0.0.1:C:/kotib-orn/win/installer/
-kochir "$ROOT/LICENSE" kotib@127.0.0.1:C:/kotib-orn/LICENSE
+kochir "$ROOT/LICENSE" "$ROOT/LICENSE.Kotib-MIT" kotib@127.0.0.1:C:/kotib-orn/
+kochir -r "$ROOT/win/build-x64/models" kotib@127.0.0.1:C:/kotib-orn/
 
 # Har arxitektura uchun FAQAT tarqatiladigan fayllar. Sinov binarlarini
 # (`voxly-testlar.exe`, `rubai-cli.exe`, `ui-demo.exe`) yuborishning
@@ -66,13 +66,12 @@ for arch in x64 arm64; do
         exit 1
     }
     "$WIN" "mkdir $MEHMON\\$arch" >/dev/null 2>&1 || true
-    kochir "$qurilgan/Voxly.exe" "$qurilgan"/*.dll "$qurilgan/Litsenziyalar.txt" \
-        "$qurilgan/ggml-silero-v6.2.0.bin" \
+    kochir "$qurilgan/Voxly.exe" "$qurilgan/Litsenziyalar.txt" \
         "kotib@127.0.0.1:C:/kotib-orn/$arch/"
 done
 
 qadam "Oʻrnatuvchi yigʻilmoqda (Voxly $KOTIB_VERSIYA)"
-bayroq="/DAppVersion=$KOTIB_VERSIYA /DSrcX64=$MEHMON\\x64 /DSrcArm64=$MEHMON\\arm64"
+bayroq="/DAppVersion=$KOTIB_VERSIYA /DSrcX64=$MEHMON\\x64 /DSrcArm64=$MEHMON\\arm64 /DSrcModels=$MEHMON\\models"
 "$WIN" "\"$ISCC\" $bayroq $MEHMON\\win\\installer\\rubai.iss"
 
 qadam "Natijani olib kelamiz"

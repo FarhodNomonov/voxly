@@ -136,20 +136,16 @@ ishga() {
     echo "VM ishga tushdi"
 }
 
-# Sinov diskini noldan yasaydi: yangi binarlar, DLL'lar, nutq modeli va
+# Sinov diskini noldan yasaydi: yangi binarlar, nutq modellari va
 # sinov audiolari. Windows uni FAT32 disk sifatida koʻradi.
 diskYasa() {
-    local model="$ROOT/.model-cache/ggml-rubaistt.bin"
     local qurilgan="$ROOT/win/build-$ARCH"
-    local dllar="$ROOT/whisper.cpp/build-win-$ARCH-dl/bin"
-    # `build-mac.sh --cpu` bilan yigʻilgan boʻlsa — `-cpu` papka.
-    [ -d "$dllar" ] || dllar="$ROOT/whisper.cpp/build-win-$ARCH-cpu/bin"
 
-    for y in "$qurilgan/Voxly.exe" "$qurilgan/voxly-testlar.exe" "$dllar"; do
+    for y in "$qurilgan/Voxly.exe" "$qurilgan/voxly-testlar.exe" "$qurilgan/models"; do
         [ -e "$y" ] || { echo "topilmadi: $y (avval ./win/build-mac.sh $ARCH)" >&2; exit 1; }
     done
 
-    # Hajm: binarlar + nutq modeli (0,8 GB) + zaxira.
+    # Hajm: binarlar + modellar (76 MB) + virtio drayverlari.
     local hajm=2500
 
     echo "Sinov diski yasalmoqda (${hajm} MB)…"
@@ -163,14 +159,8 @@ diskYasa() {
     diskutil partitionDisk "$dev" MBR "MS-DOS FAT32" KOTIBTEST 100% >/dev/null
 
     local v=/Volumes/KOTIBTEST
-    mkdir -p "$v/models"
     cp "$qurilgan"/*.exe "$v/"
-    # Build papkasidagi DLL'lar: whisper.cpp niki VA llvm-mingw ish paytidagi
-    # kutubxonalari (`libc++.dll` va boshqalar) — ular boʻlmasa ilova
-    # umuman ochilmaydi.
-    cp "$qurilgan"/*.dll "$v/" 2>/dev/null || true
-    cp "$dllar"/*.dll "$v/" 2>/dev/null || true
-    [ -f "$model" ] && cp "$model" "$v/models/"
+    cp -R "$qurilgan/models" "$v/models"
     cp "$ROOT/whisper.cpp/samples/jfk.wav" "$ROOT/whisper.cpp/samples/jfk.mp3" "$v/" 2>/dev/null || true
     # virtio drayverlari: ularsiz VM'da tarmoq ham, mehmon agenti ham yoʻq —
     # har bir sinov uchun diskni almashtirib qayta yuklashga toʻgʻri keladi.

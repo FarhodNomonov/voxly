@@ -6,14 +6,11 @@
 #
 # Natija: `dist/Voxly-<versiya>-win-<arch>-portable.zip`
 #
-# Nega bu mumkin boʻldi: nutq modeli endi ilova ichida yuklab olinadi
-# (`core/model_yuklovchi.cpp`). Ilgari model faqat oʻrnatuvchi bilan
-# kelardi va modelsiz nusxa ishlamasdi.
+# Ichida: `Voxly.exe` (bitta mustaqil fayl), `models\` (rus+ingliz, oʻzbek) va
+# litsenziyalar. Ilova birinchi ishga tushganda hech narsa yuklamaydi.
 #
-# Nega ZIP kerak: Inno Setup oʻrnatuvchisi faqat Windows'da yigʻiladi
-# (`iscc.exe`), macOS'da esa Wine talab qiladi. ZIP esa shu yerda yigʻiladi
-# va SmartScreen ogohlantirishisiz ishlaydi — oʻrnatuvchi kerak emas,
-# papkani ochib `Voxly.exe` ni bosish kifoya.
+# Nega ZIP: Inno Setup oʻrnatuvchisi faqat Windows'da yigʻiladi (`iscc.exe`),
+# ZIP esa shu yerda.
 #
 # Cheklov: avtostart va Start menyusidagi yorliq YOʻQ (ularni oʻrnatuvchi
 # qiladi). Avtostartni ilovaning oʻzi Sozlamalardan yoqadi.
@@ -40,19 +37,12 @@ ISH="${TMPDIR:-/tmp}/$NOM"
 rm -rf "$ISH"
 mkdir -p "$ISH" "$DIST"
 
-cp "$BUILD/Voxly.exe" "$ISH/"
-cp "$BUILD"/*.dll "$ISH/" 2>/dev/null || true
+cp "$BUILD/Voxly.exe" "$BUILD/Litsenziyalar.txt" "$ISH/"
 cp "$ROOT/LICENSE" "$ISH/LICENSE.txt"
-
-# Silero VAD — jimlikni tashlaydi va uzun ovozni boʻladi; engine.cpp uni
-# exe yonidan qidiradi. Yoʻq boʻlsa ZIP yigʻilmaydi (jimlikda gallyutsinatsiya).
-# shellcheck source=../../scripts/bogliqliklar.env
-source "$ROOT/scripts/bogliqliklar.env"
-VAD="$ROOT/vad/$VAD_NOM"
-[ -f "$VAD" ] || { echo "VAD topilmadi: $VAD (./setup.sh yuklaydi)" >&2; exit 1; }
-[ "$(shasum -a 256 "$VAD" | cut -d' ' -f1)" = "$VAD_SHA256" ] || { echo "VAD sha256 mos emas: $VAD" >&2; exit 1; }
-cp "$VAD" "$ISH/"
-cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ISH/THIRD_PARTY_NOTICES.txt"
+mkdir "$ISH/models"
+for f in en-ru-uk.tzf uz.tzf silero_vad.onnx; do
+    cp "$BUILD/models/$f" "$ISH/models/"
+done
 
 # README — rus/ingliz (Windows Notepad UTF-8 ni oʻzi taniydi, CRLF bilan).
 cat > "$ISH/README.txt" <<'TXT'
@@ -60,16 +50,19 @@ Voxly — офлайн-диктовка для Windows (портативная �
 =========================================================
 
 ЗАПУСК
-  Дважды нажмите Voxly.exe. Значок Voxly появится в правом нижнем углу
-  (рядом с часами; если его не видно — нажмите стрелку ^).
+  1. Распакуйте архив целиком: правая кнопка → «Извлечь всё».
+     Не запускайте программу прямо из архива: рядом с Voxly.exe должна
+     лежать папка models.
+  2. Дважды нажмите Voxly.exe. Значок Voxly появится в правом нижнем углу
+     (рядом с часами; если его не видно, нажмите стрелку ^).
   Если Windows пишет «Windows защитил ваш компьютер»: «Подробнее» →
   «Выполнить в любом случае» (программа пока без цифровой подписи).
+  Интернет не нужен: всё для распознавания уже внутри.
 
-ПЕРВЫЙ ШАГ — МОДЕЛЬ
-  В Настройках выберите язык речи. Затем в окне Voxly, в разделе
-  «Диктовка», на жёлтой полосе нажмите «Скачать».
-  Модель скачивается один раз (русский/английский ~550 МБ, узбекский
-  ~785 МБ). После этого интернет не нужен.
+НАСТРОЙКИ
+  «Язык речи»: русский, английский или узбекский.
+  «Имена и слова»: через запятую имена и названия, которые вы часто
+  говорите. Voxly будет узнавать их и писать именно так.
 
 МИКРОФОН
   В Настройках обязательно выберите свой микрофон. Иногда по умолчанию
@@ -80,21 +73,30 @@ Voxly — офлайн-диктовка для Windows (портативная �
   нажмите Ctrl+Alt+D, говорите, нажмите Ctrl+Alt+D ещё раз.
 
 ТРЕБОВАНИЯ
-  Windows 10 (1809+) или 11, 64-bit; 6 ГБ RAM; ~1 ГБ на диске.
+  Windows 10 (1809+) или 11, 64-bit; 4 ГБ RAM; ~100 МБ на диске.
+  Видеокарта не нужна.
+
+ЕСЛИ У ВАС БЫЛА ВЕРСИЯ 1.2
+  Закройте её (значок у часов → «Выйти») и запустите новую. Настройки и
+  история сохранятся. Папку %LOCALAPPDATA%\Voxly\models со старой моделью
+  (550 МБ и больше) можно удалить: новая версия ей не пользуется.
 
 -----------------------------------------------------------------
 
 Voxly — offline dictation for Windows (portable)
 
 START
-  Double-click Voxly.exe. The Voxly icon appears near the clock
-  (click the ^ arrow if hidden). If Windows says "Windows protected
-  your PC": "More info" -> "Run anyway" (the app is not signed yet).
+  1. Extract the whole archive (right-click -> "Extract All"). Don't run the
+     app from inside the ZIP: the models folder must sit next to Voxly.exe.
+  2. Double-click Voxly.exe. The Voxly icon appears near the clock (click the
+     ^ arrow if hidden). If Windows says "Windows protected your PC":
+     "More info" -> "Run anyway" (the app is not signed yet).
+  No internet needed: the speech models are already inside.
 
-FIRST STEP — MODEL
-  In Settings choose the speech language, then click Download on the
-  yellow bar in the Dictation section of the Voxly window.
-  The model downloads once (Russian/English ~550 MB, Uzbek ~785 MB).
+SETTINGS
+  "Speech language": Russian, English or Uzbek.
+  "Names and words": comma-separated names you often say. Voxly will
+  recognize them and spell them exactly like that.
 
 MICROPHONE
   Pick your microphone in Settings ("Stereo Mix" records computer sound).
@@ -104,7 +106,7 @@ DICTATION
   press Ctrl+Alt+D again.
 
 Author: Farkhod Nomonov — https://farhod-nomonov.netlify.app
-Licenses: LICENSE.txt, THIRD_PARTY_NOTICES.txt
+Licenses: LICENSE.txt, Litsenziyalar.txt
 TXT
 # Notepad uchun CRLF.
 perl -pi -e 's/\n/\r\n/' "$ISH/README.txt"

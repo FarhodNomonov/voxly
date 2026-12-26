@@ -23,7 +23,6 @@
 #include "../core/samples.h"
 #include "../core/saqlanmagan.h"
 #include "../core/util.h"
-#include "../core/model_yuklovchi.h"
 #include "../core/tarix.h"
 #include "../core/versiya.h"
 #include "asosiy_oyna.h"
@@ -46,10 +45,7 @@ constexpr wchar_t kQaytaBayroq[] = L"--qayta";
 
 constexpr UINT WM_RUBAI_TRAY = WM_APP + 1;
 constexpr UINT WM_RUBAI_RESULT = WM_APP + 2;
-// WM_APP + 3 — Kotib'da avto-yangilovchi xabari edi; Voxly'da yoʻq.
-// Nutq modelini yuklab olish (`model_yuklovchi.h`). Fon oqimidan keladi.
-constexpr UINT WM_RUBAI_MODEL = WM_APP + 4;         // wp: olingan MB, lp: jami MB
-constexpr UINT WM_RUBAI_MODEL_TUGADI = WM_APP + 5;  // wp: ok, lp: new wstring*
+// WM_APP + 3 … 5 — Kotib'ning yangilovchi va model yuklovchi xabarlari edi.
 // Saqlangan ovozni qayta oʻgirish natijasi (`pendingQayta_`). Ishchi oqimdan.
 constexpr UINT WM_RUBAI_QAYTA = WM_APP + 6;
 
@@ -61,8 +57,8 @@ enum MenuId : UINT {
     kMenuLog = 102,
     kMenuQuit = 103,
     kMenuOyna = 104,
-    kMenuQayta = 105,        // «Saqlangan ovozni matnga oʻgirish (N)»
-    kMenuLitsenziya = 106,   // «Litsenziyalar…» — exe yonidagi Litsenziyalar.txt
+    kMenuQayta = 105,       // «Saqlangan ovozni matnga oʻgirish (N)»
+    kMenuLitsenziya = 106,  // «Litsenziyalar…» — exe yonidagi Litsenziyalar.txt
 };
 
 // Yozib olish paytida toʻlqin chizigʻini yangilab turadigan taymer.
@@ -78,7 +74,7 @@ constexpr UINT kDarajaOraligi = 50;
 constexpr UINT_PTR kMaxYozishTaymer = 2;
 constexpr UINT kMaxYozishMs = 600 * 1000;
 
-// Muvaffaqiyatli diktovka yoki model yuklanganidan shuncha keyin saqlangan
+// Muvaffaqiyatli diktovkadan shuncha keyin saqlangan
 // ovozlar avtomatik sinaladi (macOS bilan bir xil, 3 s).
 constexpr UINT_PTR kQaytaTaymer = 3;
 constexpr UINT kQaytaKutishMs = 3000;
@@ -135,19 +131,17 @@ private:
     void qaytaIshgaTushir();
     void oynaniOch();
     void mikrofonBanneri();
-    void modelniYukla();
 
     Settings settings_;
     AudioCapture capture_;
     Overlay overlay_;
     SettingsWindow settingsWindow_;
     AsosiyOyna asosiy_;
-    ModelYuklovchi modelYuklovchi_;
     bool recording_ = false;
     bool busy_ = false;     // transkripsiya ketmoqda
     bool yopildi_ = false;  // `shutdown()` bajarilgan
-    // Oynada «Nutq modeli topilmadi» banneri turibdi. Model fayli tashqaridan
-    // qaytsa (qoʻlda nusxalangan, antivirus karantinidan chiqqan) banner oʻzi
+    // Oynada «models papkasi yoʻq» banneri turibdi. Fayl tashqaridan qaytsa
+    // (qoʻlda nusxalangan, antivirus karantinidan chiqqan) banner oʻzi
     // yangilanmaydi — keyingi yozuv boshlanganda qayta hisoblanadi.
     bool modelBanneri_ = false;
 
@@ -171,15 +165,10 @@ private:
     std::set<std::wstring> avtoUrinilgan_;
     std::unique_ptr<TranscribeResult> pendingQayta_;
     ULONGLONG oxirgiToggle_ = 0;
-    // Model yuklashda banner faqat megabayt qiymati oʻzgarganda yangilanadi:
-    // yuklovchi har 256 KB da xabar yuboradi va har xabarda butun oynani
-    // qayta joylashtirish ortiqcha.
-    long long oxirgiModelMb_ = -1;
 
     // Natija ishchi oqimdan keladi; UI faqat asosiy oqimda oʻzgaradi,
     // shuning uchun natijani shu yerga qoʻyib, oynaga xabar yuboramiz.
     std::unique_ptr<TranscribeResult> pending_;
-
 };
 
 }  // namespace rubai

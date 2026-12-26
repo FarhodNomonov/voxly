@@ -609,19 +609,8 @@ void FaylTab::chiz(Chizgich& c) {
 void FaylTab::faylniQabulQil(const std::wstring& yol) {
     auto& i = *ichki_;
 
-    // Fayl ham diktovka bilan bir xil til va model bilan oʻgiriladi (Sozlamalar).
-    const NutqTili til = Engine::instance().nutqTili();
-    if (Engine::findModel(til).empty()) {
-        const MalumModel& m = modelUchun(til);
-        const std::wstring mb = std::to_wstring(modelHajmiMb(m));
-        ogohlantir(i.ota, tr(L"Модель не найдена", L"Model not found"),
-                   tr(std::wstring(L"Модель распознавания («") + m.fayl + L"») не найдена.\n\n" +
-                          L"Нажмите «Скачать» в разделе «Диктовка» — модель скачивается "
-                          L"один раз (" +
-                          mb + L" МБ).",
-                      std::wstring(L"The speech model (“") + m.fayl + L"”) wasn't found.\n\n" +
-                          L"Click “Download” on the Dictate tab — the model downloads once (" + mb +
-                          L" MB)."));
+    if (Engine::findModel(Engine::instance().nutqTili()).empty()) {
+        ogohlantir(i.ota, tr(L"Модель не найдена", L"Model not found"), Engine::modelYoqXabari());
         return;
     }
     if (TranskripsiyaIshi::ishlayapti()) {

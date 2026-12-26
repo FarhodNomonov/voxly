@@ -38,7 +38,8 @@ Windows ilovasi **macOS'dan kross-kompilyatsiya** qilinadi
 ./win/tests/mac/hammasi.sh    # macOS'da ishlaydigan hamma Windows tekshiruvlari
 ```
 
-Tafsilotlar, MSVC yoʻli (`win/build.ps1`) va VM bilan ishlash — [`win/README.md`](win/README.md).
+Rust maqsadlari (bir marta): `rustup target add x86_64-pc-windows-gnullvm
+aarch64-pc-windows-gnullvm`. Tafsilotlar va VM bilan ishlash — [`win/README.md`](win/README.md).
 
 ## Tekshiruvlar
 
@@ -46,7 +47,7 @@ PR'dan oldin hammasi yashil boʻlsin:
 
 ```bash
 ./src/test.sh                   # macOS sof mantiq + versiya tekshiruvi
-./win/tests/mac/hammasi.sh      # Windows testlari, whisper parametr pariteti, korpus diff
+./win/tests/mac/hammasi.sh      # Windows testlari, dvigatel pariteti, korpus diff
 ./scripts/formatla.sh --tekshir # Swift (swift format) va C/C++ (clang-format)
 git ls-files '*.sh' | xargs shellcheck
 ```
@@ -68,10 +69,9 @@ formatlaydi.
   `ʼ` (U+02BC, tutuq belgisi). ASCII `'` faqat kod yoki chet nom bilan oʻzbekcha
   qoʻshimcha orasida: `Keychain'da`, `macOS'ning`. Hech qachon regex bilan
   ommaviy almashtirmang (`AGENTS.md` → «Apostrophe convention»).
-- **Ikki platforma — bitta xulq.** whisper parametrlari
-  (umumiy `src/whisper_bridge.c` — ikkala build shuni oladi), tarjima koʻprigi,
-  matn formatlash va yangilanish siyosati ikkala tomonda bir xil boʻlishi
-  shart — testlar buni ushlaydi. Bir tomonni oʻzgartirsangiz, ikkinchisini ham.
+- **Ikki platforma — bitta xulq.** Nutq koʻprigi
+  (umumiy `src/nutq_bridge.c`, `src/nutq_matn.c` — ikkala build shuni oladi) va
+  matn formatlash ikkala tomonda bir xil boʻlishi shart — testlar buni ushlaydi. Bir tomonni oʻzgartirsangiz, ikkinchisini ham.
 - **Sof mantiq — testlanadigan faylda.** AppKit/Win32/whisper/fayl tizimiga
   bogʻliq boʻlmagan kod `src/test.sh` yoki `win/tests/mac/sinov.sh` qamraydigan
   faylga yoziladi va test qoʻshiladi.

@@ -8,7 +8,6 @@
 
 #include "app.h"
 
-
 namespace rubai {
 namespace {
 
@@ -112,37 +111,6 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             break;
-
-        case WM_RUBAI_MODEL: {
-            if (static_cast<long long>(wp) == oxirgiModelMb_) return 0;
-            oxirgiModelMb_ = static_cast<long long>(wp);
-            wchar_t matn[96];
-            swprintf(
-                matn, 96,
-                tr(L"Скачиваю модель…  %llu / %llu МБ", L"Downloading the model…  %llu / %llu MB"),
-                static_cast<unsigned long long>(wp), static_cast<unsigned long long>(lp));
-            asosiy_.banner(matn, tr(L"Отмена", L"Cancel"), [this] { modelYuklovchi_.bekorQil(); });
-            return 0;
-        }
-
-        case WM_RUBAI_MODEL_TUGADI: {
-            std::unique_ptr<std::wstring> xato(reinterpret_cast<std::wstring*>(lp));
-            if (wp == 1) {
-                // Bannerni shunchaki tozalamaymiz: model masalasi hal
-                // boʻldi, lekin mikrofon ogohlantirishi qolgan boʻlishi
-                // mumkin. Ilgari u keyingi ochilishgacha koʻrinmasdi.
-                mikrofonBanneri();
-                notify(kAppName,
-                       tr(L"Модель распознавания скачана — диктовка готова.",
-                          L"The speech model is downloaded — dictation is ready."),
-                       NIIF_INFO);
-                SetTimer(hwnd_, kQaytaTaymer, kQaytaKutishMs, nullptr);
-            } else {
-                asosiy_.banner(tr(L"Модель не скачалась: ", L"Model download failed: ") + *xato,
-                               tr(L"Повторить", L"Try again"), [this] { modelniYukla(); });
-            }
-            return 0;
-        }
 
         case WM_RUBAI_RESULT:
             if (pending_) {
@@ -324,21 +292,15 @@ void App::oynaniOch() {
 // macOS'da bu yerda Accessibility ruxsati banneri turadi; Windows'da unday
 // ruxsat kerak emas, lekin ikkita boshqa muammo bor va ular jimgina
 // «ilova ishlamayapti» boʻlib koʻrinadi:
-//   1. Nutq modeli yoʻq — har diktovkada xato chiqadi;
+//   1. Exe yonida model fayllari yoʻq (arxivdan faqat Voxly.exe olingan yoki
+//      u ZIP ichidan ochilgan) — har diktovkada xato chiqadi;
 //   2. Mikrofon «Stereo Mix» — ovoz oʻrniga kompyuter ovozi yoziladi.
 // Model muhimroq, shuning uchun u birinchi tekshiriladi.
 void App::mikrofonBanneri() {
     modelBanneri_ = false;
-    // Model — joriy nutq tiliniki (Sozlamalar): til almashganda banner yangi
-    // til modelini yuklashni taklif qiladi (`applySettings` shu yerni chaqiradi).
     if (Engine::findModel(settings_.nutqTili).empty()) {
-        if (modelYuklovchi_.ketyaptimi()) return;  // matnni yuklash yangilaydi
         modelBanneri_ = true;
-        const std::wstring mb = std::to_wstring(modelHajmiMb(modelUchun(settings_.nutqTili)));
-        asosiy_.banner(
-            tr(L"Модель распознавания (" + mb + L" МБ) не скачана — диктовка не работает.",
-               L"The speech model (" + mb + L" MB) isn't downloaded — dictation won't work."),
-            tr(L"Скачать", L"Download"), [this] { modelniYukla(); });
+        asosiy_.banner(Engine::modelYoqXabari());
         return;
     }
     if (settings_.micDeviceId.empty()) {
@@ -386,41 +348,11 @@ void App::mikrofonBanneri() {
                    [this] { settingsWindow_.show(instance_, settings_, asosiy_.deskriptor()); });
 }
 
-// Nutq modelini ilova ichida yuklab olish.
-//
-// macOS'da bu alohida oyna (`model_download.swift`); Windows'da esa banner
-// ichida ketadi — u allaqachon oʻsha yerda turibdi va yangi oyna ochish
-// foydalanuvchiga qoʻshimcha qadam boʻlardi.
-void App::modelniYukla() {
-    if (modelYuklovchi_.ketyaptimi()) {
-        modelYuklovchi_.bekorQil();
-        return;
-    }
-    oxirgiModelMb_ = -1;
-    asosiy_.banner(tr(L"Скачиваю модель…", L"Downloading the model…"), tr(L"Отмена", L"Cancel"),
-                   [this] { modelYuklovchi_.bekorQil(); });
-
-    HWND oyna = hwnd_;
-    // Model — joriy nutq tiliniki. Yuklash oʻrtasida til oʻzgarsa ham shu
-    // model oxirigacha yuklanadi (`ModelYuklovchi::boshla`).
-    modelYuklovchi_.boshla(
-        settings_.nutqTili,
-        [oyna](long long olingan, long long jami) {
-            PostMessageW(oyna, WM_RUBAI_MODEL, static_cast<WPARAM>(olingan / (1024 * 1024)),
-                         static_cast<LPARAM>(jami / (1024 * 1024)));
-        },
-        [oyna](bool ok, std::wstring xato) {
-            PostMessageW(oyna, WM_RUBAI_MODEL_TUGADI, ok ? 1 : 0,
-                         reinterpret_cast<LPARAM>(new std::wstring(std::move(xato))));
-        });
-}
-
 // -------------------------------------------------- sozlamalarni qoʻllash
 
 void App::applySettings(const Settings& s) {
     const bool hotkeyChanged =
         (s.vkCode != settings_.vkCode) || (s.modifiers != settings_.modifiers);
-    const bool gpuChanged = (s.useGpu != settings_.useGpu);
     const bool tilChanged = (s.nutqTili != settings_.nutqTili);
 
     settings_ = s;
@@ -433,21 +365,14 @@ void App::applySettings(const Settings& s) {
     Engine& engine = Engine::instance();
     engine.setIdleUnloadSeconds(settings_.idleUnloadSeconds);
     engine.setNutqTili(settings_.nutqTili);
+    engine.setLugat(settings_.lugat);
 
-    if (gpuChanged) {
-        // GPU rejimi oʻzgardi — modelni qayta yuklash kerak, chunki
-        // backend yuklash paytida tanlanadi.
-        engine.setUseGpu(settings_.useGpu);
-        engine.unload();
-        engine.preload();
-    } else if (tilChanged) {
+    if (tilChanged) {
         // Nutq tili oʻzgardi. Model shu yerda ALMASHTIRILMAYDI: ishchi oqim
-        // uni navbatdagi ishlar orasida almashtiradi (`Engine::ensureLoaded`)
-        // — yozilayotgan diktovka yoki fayl ishi buzilmaydi. Yangi til
-        // modeli diskda boʻlsa, oldindan yuklaymiz (birinchi diktovka
-        // kutmasin); boʻlmasa — banner uni yuklashni taklif qiladi.
+        // uni navbatdagi ish oldidan almashtiradi — yozilayotgan diktovka yoki
+        // fayl ishi buzilmaydi.
         logWrite(std::wstring(L"sozlamalar: nutq tili → ") + nutqTiliKodi(settings_.nutqTili));
-        if (!Engine::findModel(settings_.nutqTili).empty()) engine.preload();
+        engine.preload();
     }
 
     asosiy_.hotkeyMatni(settings_.hotkeyDisplay());
@@ -498,8 +423,7 @@ bool App::init(HINSTANCE instance) {
         logWrite(
             L"--- ilova ishga tushdi: " + ishgaTushishMuhiti() + L", model: " +
             (model.empty() ? std::wstring(L"yoʻq") : model + hajm) + L", nutq tili: " +
-            nutqTiliKodi(settings_.nutqTili) + L", GPU: " +
-            (settings_.useGpu ? L"yoqiq" : L"oʻchiq") +
+            nutqTiliKodi(settings_.nutqTili) +
             (saqlangan ? L", saqlanmagan ovoz: " + std::to_wstring(saqlangan) : std::wstring()) +
             L" ---");
         saqlanmagan::tozala(saqlanmaganPapka(), saqlanmagan::hozirMs());
@@ -537,43 +461,16 @@ bool App::init(HINSTANCE instance) {
         PostMessageW(hwnd_, WM_COMMAND, kMenuSettings, 0);
     }
 
-    // Xavfsiz rejim (E6): oldingi ishga tushishda GPU yuklanayotgan (yoki
-    // isitilayotgan) paytda jarayon yiqilgan — belgi qolib ketgan. Sabab
-    // deyarli har doim drayver: CPU'ga oʻtamiz va buni saqlaymiz, aks holda
-    // login'dagi avtostart har safar yiqilaverardi.
-    if (Engine::gpuOldinYiqilgan()) {
-        Engine::gpuBelgisiniOchir();
-        if (settings_.useGpu) {
-            logWrite(L"XATO: oldingi ishga tushishda GPU yuklanayotganda ilova yiqilgan — CPU "
-                     L"rejimiga oʻtildi");
-            settings_.useGpu = false;
-            Settings s = loadSettings();
-            s.useGpu = false;
-            saveSettings(s);
-            notify(tr(L"Voxly — режим процессора", L"Voxly — CPU mode"),
-                   tr(L"В прошлый раз драйвер видеокарты закрыл Voxly.\n"
-                      L"Распознавание теперь работает на процессоре. В Настройках\n"
-                      L"можно снова включить «Использовать видеокарту».",
-                      L"Last time the graphics driver closed Voxly.\n"
-                      L"Speech recognition now runs on the CPU. You can turn\n"
-                      L"“Use the graphics card” back on in Settings."),
-                   NIIF_WARNING);
-        }
-    }
-
     Engine& engine = Engine::instance();
-    engine.setUseGpu(settings_.useGpu);
     engine.setIdleUnloadSeconds(settings_.idleUnloadSeconds);
     engine.setNutqTili(settings_.nutqTili);
-
-    // Modelni fonda oldindan yuklaymiz va GPU quvurini isitamiz — birinchi
-    // diktovka darhol ishlashi uchun.
+    engine.setLugat(settings_.lugat);
     engine.preload();
 
     updateTrayTip(kAppName);
 
-    // Voxly'da statistika va avto-yangilanish YOʻQ: tarmoqqa faqat model
-    // yuklash va foydalanuvchining oʻz AI kaliti bilan soʻrovlar chiqadi.
+    // Voxly'da statistika va avto-yangilanish YOʻQ: tarmoqqa faqat
+    // foydalanuvchining oʻz AI kaliti bilan soʻrovlar chiqadi.
 
     return true;
 }

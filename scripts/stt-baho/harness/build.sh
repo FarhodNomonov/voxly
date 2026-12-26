@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sinov CLI ni ilovaning oʻz manbalaridan quradi (src/build.sh dagi arm64 yoʻli bilan bir xil):
+# Sinov CLI ni quradi (whisper davri: 1.2 gacha ilova shu bridge bilan ishlagan):
 #   whisper_bridge.c + nutq_bolaklari.c + media_decode.swift + audio_util.swift + text_format.swift
 #   + whisper.cpp/build-static (Metal force_load).
 # Ikkita binar: kotib-sinov (GPU, ilovadagi kabi) va kotib-sinov-cpu
@@ -14,18 +14,18 @@ OUT="$ISH/harness/bin"; OBJDIR="$ISH/harness/obj"
 mkdir -p "$OUT" "$OBJDIR"
 [ -f "$LIB/src/libwhisper.a" ] || { echo "whisper.cpp/build-static yoʻq — avval ./setup.sh" >&2; exit 1; }
 
-clang -c "$SRC/whisper_bridge.c" -arch arm64 -O2 -mmacosx-version-min=13.0 \
+clang -c "$H/whisper_bridge.c" -arch arm64 -O2 -mmacosx-version-min=13.0 \
     -I"$WC/include" -I"$WC/ggml/include" -o "$OBJDIR/whisper_bridge.o"
 
-clang -c "$SRC/nutq_bolaklari.c" -arch arm64 -O2 -mmacosx-version-min=13.0 \
+clang -c "$H/nutq_bolaklari.c" -arch arm64 -O2 -mmacosx-version-min=13.0 \
     -o "$OBJDIR/nutq_bolaklari.o"
 
 # CPU nusxasi: bitta qator farq — tekshiriladi.
-sed 's/cp.use_gpu = true; /cp.use_gpu = false;/' "$SRC/whisper_bridge.c" > "$OBJDIR/whisper_bridge_cpu.c"
-FARQ=$(diff "$SRC/whisper_bridge.c" "$OBJDIR/whisper_bridge_cpu.c" | grep -c '^[<>]' || true)
+sed 's/cp.use_gpu = true; /cp.use_gpu = false;/' "$H/whisper_bridge.c" > "$OBJDIR/whisper_bridge_cpu.c"
+FARQ=$(diff "$H/whisper_bridge.c" "$OBJDIR/whisper_bridge_cpu.c" | grep -c '^[<>]' || true)
 [ "$FARQ" = "2" ] || { echo "CPU nusxasida kutilmagan farq ($FARQ qator)" >&2; exit 1; }
 clang -c "$OBJDIR/whisper_bridge_cpu.c" -arch arm64 -O2 -mmacosx-version-min=13.0 \
-    -I"$SRC" -I"$WC/include" -I"$WC/ggml/include" -o "$OBJDIR/whisper_bridge_cpu.o"
+    -I"$H" -I"$WC/include" -I"$WC/ggml/include" -o "$OBJDIR/whisper_bridge_cpu.o"
 
 for V in gpu cpu; do
     if [ $V = gpu ]; then OBJ="$OBJDIR/whisper_bridge.o"; EXE="$OUT/kotib-sinov";
@@ -34,7 +34,7 @@ for V in gpu cpu; do
         "$H/main.swift" "$H/rubai_log_stub.swift" \
         "$SRC/media_decode.swift" "$SRC/audio_util.swift" "$SRC/text_format.swift" \
         "$OBJ" "$OBJDIR/nutq_bolaklari.o" \
-        -import-objc-header "$H/Bridging.h" -Xcc -I"$SRC" \
+        -import-objc-header "$H/Bridging.h" -Xcc -I"$H" \
         "$LIB/src/libwhisper.a" "$LIB/ggml/src/libggml.a" "$LIB/ggml/src/libggml-base.a" \
         -Xlinker -force_load -Xlinker "$LIB/ggml/src/libggml-cpu.a" \
         -Xlinker -force_load -Xlinker "$LIB/ggml/src/ggml-metal/libggml-metal.a" \

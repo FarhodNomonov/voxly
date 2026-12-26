@@ -111,33 +111,6 @@ bool ensureDir(const std::wstring& path) {
     return CreateDirectoryW(path.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
-static bool isAscii(const std::wstring& s) {
-    for (wchar_t c : s)
-        if (c > 127) return false;
-    return true;
-}
-
-std::string pathForC(const std::wstring& path) {
-    if (path.empty()) return {};
-
-    // Oddiy holat: yoʻl butunlay ASCII — toʻgʻridan-toʻgʻri uzatamiz.
-    if (isAscii(path)) return toUtf8(path);
-
-    // ASCII boʻlmagan belgi bor: 8.3 qisqa nomga oʻgirib koʻramiz.
-    DWORD n = GetShortPathNameW(path.c_str(), nullptr, 0);
-    if (n > 0) {
-        std::wstring shortPath(n, L'\0');
-        DWORD got = GetShortPathNameW(path.c_str(), shortPath.data(), n);
-        if (got > 0 && got < n) {
-            shortPath.resize(got);
-            if (isAscii(shortPath)) return toUtf8(shortPath);
-        }
-    }
-
-    // Qisqa nomlar ham yordam bermadi — chaqiruvchi xatoni koʻrsatishi kerak.
-    return {};
-}
-
 // ---- Log -----------------------------------------------------------------
 
 namespace {

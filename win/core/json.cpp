@@ -9,6 +9,9 @@
 #include <cmath>
 #include <cstdio>
 #include <system_error>
+#if defined(__APPLE__)
+#include <xlocale.h>  // strtod_l
+#endif
 
 namespace rubai {
 
@@ -127,8 +130,17 @@ private:
         const char* b = s_.data() + boshi;
         const char* e = s_.data() + i_;
         if (b < e && *b == '+') ++b;
+#if defined(__APPLE__) && defined(_LIBCPP_VERSION)
+        // Faqat `win/tests/mac` sinovi: Apple'ning libc++'ida `double` uchun
+        // from_chars yoʻq. nullptr — «C» lokali.
+        char* tugadi = nullptr;
+        const std::string nusxa(b, e);
+        j.son_ = strtod_l(nusxa.c_str(), &tugadi, nullptr);
+        if (nusxa.empty() || *tugadi || std::isinf(j.son_)) {
+#else
         const auto [p, ec] = std::from_chars(b, e, j.son_);
         if (ec != std::errc() || p != e) {
+#endif
             xato_ = true;
             return {};
         }

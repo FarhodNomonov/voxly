@@ -30,17 +30,14 @@ void App::startRecording() {
             2000);
         return;
     }
-    // Model yoʻq boʻlsa yozuv BOSHLANMAYDI (A4): ilgari bu foydalanuvchi
-    // gapirib boʻlgandan keyingina — «Model topilmadi» xatosi bilan —
-    // bilinardi. Oynada «Yuklab olish» banneri (`mikrofonBanneri`) turadi.
+    // Model fayllari yoʻq boʻlsa yozuv BOSHLANMAYDI (A4): ilgari bu
+    // foydalanuvchi gapirib boʻlgandan keyingina bilinardi. Nima qilish
+    // kerakligi oynadagi bannerda (`mikrofonBanneri`).
     if (Engine::findModel(settings_.nutqTili).empty()) {
         logWrite(L"yozish boshlanmadi: model topilmadi");
         overlay_.show(OverlayIcon::Warning,
-                      modelYuklovchi_.ketyaptimi()
-                          ? tr(L"Модель ещё скачивается — подождите",
-                               L"The model is still downloading — please wait")
-                          : tr(L"Модель распознавания не найдена — скачайте её в окне Voxly",
-                               L"Speech model not found — download it in the Voxly window"),
+                      tr(L"Нет папки models — распакуйте архив целиком",
+                         L"No models folder — extract the whole archive"),
                       4000);
         oynaniOch();
         return;
@@ -55,6 +52,9 @@ void App::startRecording() {
                NIIF_ERROR);
         return;
     }
+    // Model uzoq boʻsh turgandan keyin boʻshatilgan boʻlishi mumkin —
+    // foydalanuvchi gapirayotganda yuklanib boʻladi (~0,3 s).
+    Engine::instance().preload();
     recording_ = true;
     DiktovkaBand::mikrofon = true;
     yozishBoshlandi_ = GetTickCount64();
@@ -170,8 +170,7 @@ void App::onResult(const TranscribeResult& r) {
 
     // Yagona tayyorlash qadami — tarix va kiritish shu natijani oladi
     // (oʻ/gʻ/ʼ va «Oddiy apostrof» sozlamasi; core/matn_format.h).
-    const std::wstring matn =
-        matnniTayyorla(r.text, apostrofUslubi(settings_));
+    const std::wstring matn = matnniTayyorla(r.text, apostrofUslubi(settings_));
 
     // Matn faqat «Diagnostika rejimi» yoqiq boʻlsa (G1) — standart holatda
     // logda shaxsiy matn yoʻq, faqat uzunligi.
@@ -320,8 +319,7 @@ void App::onQaytaNatija(const TranscribeResult& r) {
         return;
     }
     if (!r.text.empty()) {
-        const std::wstring matn =
-            matnniTayyorla(r.text, apostrofUslubi(settings_));
+        const std::wstring matn = matnniTayyorla(r.text, apostrofUslubi(settings_));
         const long long ms = saqlanmagan::sana(yol.substr(yol.find_last_of(L"\\/") + 1));
         DiktovkaTarixi::birgalik().qoshish(
             matn, static_cast<double>(qaytaNamunaSoni_) / kNamunaTezligi, ms > 0 ? ms / 1000 : 0);

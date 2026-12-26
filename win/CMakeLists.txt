@@ -5,10 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 
-# Ikkita build yo'li bor va ikkalasi ham qo'llab-quvvatlanadi:
-#   1. Windows'da MSVC bilan     — win/build.ps1
-#   2. macOS'da llvm-mingw bilan — win/build-mac.sh (cross-compile)
-# Ikkinchisi asosiy yo'l: butun ishlab chiqish MacBook'da ketadi.
+# Build yo'li — macOS'da llvm-mingw bilan: win/build-mac.sh (cross-compile).
+# MSVC bo'laklari eski win/build.ps1 dan qolgan, 1.3 da sinalmagan.
 if(MSVC)
     # /utf-8 — manba fayllar UTF-8 da (o'zbekcha izohlar va UI matnlari).
     # Busiz MSVC ularni tizim kod sahifasida o'qib buzadi.
@@ -57,60 +55,25 @@ message(STATUS "Voxly versiyasi: ${KOTIB_VERSIYA}")
 set_source_files_properties(res/app.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_BINARY_DIR}/gen/kotib_versiya.h;${CMAKE_CURRENT_SOURCE_DIR}/res/app.manifest")
 
-# ---------------------------------------------------------------- whisper.cpp
+# -------------------------------------------------------------------- tinyasr
 #
-# Tashqi whisper.cpp build papkasi. setup skripti uni Vulkan + backend DL +
-# barcha CPU variantlari bilan yig'adi (eski protsessorlarda ham ishlashi uchun).
-set(WHISPER_ROOT "" CACHE PATH "whisper.cpp manba papkasi")
-set(WHISPER_BUILD "" CACHE PATH "whisper.cpp build papkasi (Release)")
-
-if(NOT WHISPER_ROOT OR NOT WHISPER_BUILD)
-    message(FATAL_ERROR
-        "WHISPER_ROOT va WHISPER_BUILD ko'rsatilishi kerak.\n"
-        "Masalan: -DWHISPER_ROOT=D:/whisper.cpp -DWHISPER_BUILD=D:/whisper.cpp/build-vulkan")
+# Nutq dvigateli — Rust'da yozilgan statik kutubxona. Uni `win/build-mac.sh`
+# (scripts/bogliqliklar.sh → `tinyasr_yig`) yigʻadi va yoʻllarini beradi.
+set(TINYASR_INCLUDE "" CACHE PATH "tinyasr/include papkasi")
+set(TINYASR_LIB "" CACHE FILEPATH "libtinyasr.a")
+if(NOT EXISTS "${TINYASR_INCLUDE}/tinyasr.h" OR NOT EXISTS "${TINYASR_LIB}")
+    message(FATAL_ERROR "TINYASR_INCLUDE va TINYASR_LIB kerak — ./win/build-mac.sh ularni oʻzi beradi")
 endif()
-
-find_library(WHISPER_LIB   whisper   PATHS "${WHISPER_BUILD}/src/Release"      "${WHISPER_BUILD}/Release" "${WHISPER_BUILD}/src"      REQUIRED NO_DEFAULT_PATH)
-find_library(GGML_LIB      ggml      PATHS "${WHISPER_BUILD}/ggml/src/Release" "${WHISPER_BUILD}/Release" "${WHISPER_BUILD}/ggml/src" REQUIRED NO_DEFAULT_PATH)
-find_library(GGML_BASE_LIB ggml-base PATHS "${WHISPER_BUILD}/ggml/src/Release" "${WHISPER_BUILD}/Release" "${WHISPER_BUILD}/ggml/src" REQUIRED NO_DEFAULT_PATH)
-
-# Statik build'da (cross-compile) CPU backend'i alohida kutubxona bo'lib chiqadi va
-# uni qo'lda ulash kerak — MSVC'ning DLL yo'lida u ggml ichida keladi.
-find_library(GGML_CPU_LIB  ggml-cpu  PATHS "${WHISPER_BUILD}/ggml/src" "${WHISPER_BUILD}/ggml/src/Release" NO_DEFAULT_PATH)
-find_library(PARAKEET_LIB  parakeet  PATHS "${WHISPER_BUILD}/src"      "${WHISPER_BUILD}/src/Release"      NO_DEFAULT_PATH)
-
-# Vulkan (GPU) backend'i. Statik build'da uni ALOHIDA ulash kerak — DLL yo'lida
-# ggml uni ish paytida o'zi yuklaydi, statik yo'lda esa linker ko'rmasa
-# backend ro'yxatga umuman tushmaydi va ilova jimgina protsessorda ishlaydi.
-# vulkan-1 — Windows Vulkan yuklovchisining import kutubxonasi; drayver bo'lmasa
-# ggml buni ish paytida aniqlaydi va CPU'ga tushadi, ilova ishdan chiqmaydi.
-find_library(GGML_VULKAN_LIB ggml-vulkan
-             PATHS "${WHISPER_BUILD}/ggml/src/ggml-vulkan"
-                   "${WHISPER_BUILD}/ggml/src/ggml-vulkan/Release" NO_DEFAULT_PATH)
-if(GGML_VULKAN_LIB AND NOT MSVC)
-    if(CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
-        set(VULKAN_IMPORT_LIB "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vulkan-lib/libvulkan-1-arm64.a")
-    else()
-        set(VULKAN_IMPORT_LIB "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vulkan-lib/libvulkan-1-x64.a")
-    endif()
-endif()
-
-set(GGML_EXTRA_LIBS "")
-foreach(_lib "${GGML_CPU_LIB}" "${GGML_VULKAN_LIB}" "${VULKAN_IMPORT_LIB}" "${PARAKEET_LIB}")
-    if(_lib)
-        list(APPEND GGML_EXTRA_LIBS "${_lib}")
-    endif()
-endforeach()
 
 # --------------------------------------------------------------------- core
 
-# whisper.cpp C shim'i va ovozni boʻlaklash — macOS bilan UMUMIY fayllar
-# (`src/`): inferens parametrlari ikki platformada bir xil boʻlishi shart.
+# Dvigatel ustidagi C shim va matn qoidalari — macOS bilan UMUMIY fayllar
+# (`src/`): ikki platforma bir xil matn berishi shart.
 set(UMUMIY_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 
 add_library(rubai_core STATIC
-    "${UMUMIY_SRC}/whisper_bridge.c"
-    "${UMUMIY_SRC}/nutq_bolaklari.c"
+    "${UMUMIY_SRC}/nutq_bridge.c"
+    "${UMUMIY_SRC}/nutq_matn.c"
     core/util.cpp
     core/samples.cpp
     core/config.cpp
@@ -129,28 +92,26 @@ add_library(rubai_core STATIC
     core/llm_sof.cpp
     core/amallar.cpp
     core/vaqt_format.cpp
-    core/yuklovchi.cpp
-    core/model_yuklovchi.cpp
     core/ui_tili.cpp
 )
 
 target_include_directories(rubai_core PUBLIC
     core
-    # whisper_bridge.h, nutq_bolaklari.h (umumiy)
+    # nutq_bridge.h, nutq_matn.h (umumiy)
     "${UMUMIY_SRC}"
     # kotib_versiya.h — toʻliq versiya satri
     "${CMAKE_CURRENT_BINARY_DIR}/gen"
-    "${WHISPER_ROOT}/include"
-    "${WHISPER_ROOT}/ggml/include"
+    "${TINYASR_INCLUDE}"
 )
 
 target_link_libraries(rubai_core PUBLIC
-    "${WHISPER_LIB}" "${GGML_LIB}" "${GGML_BASE_LIB}" ${GGML_EXTRA_LIBS}
+    "${TINYASR_LIB}"
+    # Rust standart kutubxonasi uchun (`rustc --print native-static-libs`).
+    kernel32 ntdll userenv ws2_32 dbghelp synchronization
     shell32     # SHGetKnownFolderPath
     ole32       # COM (WASAPI)
     propsys     # PKEY_* qurilma xossalari
-    winhttp     # model yuklash va LLM
-    bcrypt      # SHA-256 — model fayli tekshiruvi
+    winhttp     # LLM soʻrovlari
     credui      # API kalit — Credential Manager
     advapi32
     mfplat      # Media Foundation — audio/video dekodlash
@@ -238,20 +199,4 @@ target_include_directories(Voxly PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen")
 # mingw linkeri o'zi manifest qo'shmaydi, unda bu kerak emas.
 if(MSVC)
     set_target_properties(Voxly PROPERTIES LINK_FLAGS "/MANIFEST:NO")
-endif()
-
-if(EXISTS "${WHISPER_BUILD}/bin/Release")
-add_custom_command(TARGET Voxly POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-            "${WHISPER_BUILD}/bin/Release" "$<TARGET_FILE_DIR:Voxly>"
-    COMMENT "whisper.cpp DLL'lari nusxalanmoqda"
-)
-
-# Build'dan keyin whisper.cpp DLL'larini .exe yoniga nusxalaymiz, aks holda
-# ilova ishga tushmaydi.
-add_custom_command(TARGET rubai-cli POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-            "${WHISPER_BUILD}/bin/Release" "$<TARGET_FILE_DIR:rubai-cli>"
-    COMMENT "whisper.cpp DLL'lari nusxalanmoqda"
-)
 endif()

@@ -1,15 +1,19 @@
 # AGENTS.md
 
-> **Voxly 1.3 (2026-12-26): macOS moved from whisper.cpp to tinyasr.** Everything below about
-> `whisper_bridge`, `nutq_bolaklari`, model lookup/download and whisper parameters now applies to
-> **Windows only**. On macOS: `src/nutq.swift` (`Nutq`, serial queue) → `src/nutq_bridge.c` (load,
-> dictation, files) → `src/nutq_matn.c` (pure C: JSON → text, Uzbek spelling, personal dictionary;
-> tested in `tests/test_nutq_matn.swift`). Measured constants (padding 300 ms, beam 4, dictionary
-> strength 2.0) carry their numbers in comments — re-measure with `scripts/nutq-sinov.sh` before
-> changing them. Models ship inside the app; pins and the one-line engine patch are in
-> `scripts/bogliqliklar.{env,sh}`. Never run `git ls-tree -l` or `git log -p` inside `tinyasr/`: it
-> is a blob-less clone and would download every model (~850 MB). The project licence is
-> GPL-3.0-or-later; `LICENSE.Kotib-MIT` must stay.
+> **Voxly 1.3 (2026-12-26): both platforms moved from whisper.cpp to tinyasr.** Everything below
+> about `whisper_bridge`, `nutq_bolaklari`, Vulkan/Metal backends, ggml DLLs, model lookup/download
+> and whisper parameters describes 1.2 and is kept as history (the old bridge now lives in
+> `scripts/stt-baho/harness/`). Today: `src/nutq.swift` (macOS, `Nutq`) and `win/core/engine.cpp`
+> (Windows, `Engine`) run one serial queue over the **shared** `src/nutq_bridge.c` (load, dictation,
+> files) → `src/nutq_matn.c` (pure C: JSON → text, Uzbek spelling, personal dictionary; tested in
+> `tests/test_nutq_matn.swift` and `win/tests/test_nutq.cpp`). Measured constants (padding 300 ms,
+> beam 4, dictionary strength 2.0) carry their numbers in comments — re-measure with
+> `scripts/nutq-sinov.sh` before changing them. Models ship with the app: macOS bundle resources,
+> Windows `models\` next to `Voxly.exe` (a single static exe, no DLLs). Pins and the one-line engine
+> patch are in `scripts/bogliqliklar.{env,sh}`. Never run `git ls-tree -l` or `git log -p` inside
+> `tinyasr/`: it is a blob-less clone and would download every model (~850 MB). `win/build.ps1`
+> (MSVC) still targets whisper.cpp and stops with an error. The project licence is GPL-3.0-or-later;
+> `LICENSE.Kotib-MIT` must stay.
 
 Uzbek speech-to-text dictation app for **macOS and Windows**. Both products are named
 **Kotib** as of 1.1.0 (was *Audio-Matnga*). The bundle id stays `com.rubaistt.dictation`

@@ -21,6 +21,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# 1.3 dan dvigatel — tinyasr (Rust). Bu skript hali whisper.cpp yo'lida va
+# Voxly 1.3 ni yig'a olmaydi; ishlaydigan yo'l — macOS'da ./win/build-mac.sh.
+throw "build.ps1 is outdated (whisper.cpp). Build Voxly 1.3 on macOS: ./win/build-mac.sh"
+
 # Kompilyatsiya past ustuvorlikda — macOS'dagi `nice -n 10` ning oʻrni.
 # BelowNormal sinfini Windows bola jarayonlarga (cmake → cl.exe) meros qilib beradi.
 [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'

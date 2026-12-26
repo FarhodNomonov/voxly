@@ -3,34 +3,21 @@
 # Windows build'ini macOS'da bitta buyruq bilan yigʻadi (cross-compile).
 #
 #   ./win/build-mac.sh              — x64 (foydalanuvchilar uchun)
-#   ./win/build-mac.sh arm64        — ARM64 (UTM'dagi VM'da sinash uchun)
+#   ./win/build-mac.sh arm64        — ARM64
 #   ./win/build-mac.sh hammasi      — ikkalasi
 #
-# Bayroqlar:
-#   --tez           whisper.cpp ni qayta qurmaydi (DLL'lari tayyor boʻlsa)
-#   --cpu           Vulkan'siz (faqat protsessor) build: glslc/Vulkan
-#                   sarlavhalari va Homebrew talab qilinmaydi. Natija
-#                   `whisper.cpp/build-win-<arch>-cpu` ga yigʻiladi — Vulkan'li
-#                   build bilan aralashmaydi. Kompilyatsiyani tekshirish va
-#                   GPU'siz mashinalar uchun; relizda Vulkan'li build ishlatiladi.
+# Natija: `win/build-<arch>/Voxly.exe` — bitta mustaqil fayl (DLL'larsiz) va
+# yonida `models\` (nutq modellari). Tarqatiladigan arxiv — `win/tools/zip-yasa.sh`.
 #
-# Natija: `win/build-<arch>/Voxly.exe` + yonida whisper DLL'lari.
+# Dvigatel (tinyasr) va modellari — macOS bilan AYNI commit
+# (`scripts/bogliqliklar.env`), skript ularni oʻzi oladi.
 #
-# Nega bunday skript kerak: quvurda ikkita mustaqil build bor (whisper.cpp va
-# ilovaning oʻzi) va ularning har birida bir nechta yuk koʻtaruvchi bayroq.
-# Ularni qoʻlda terish — xato manbai.
+# **Har bir yigʻish ataylab `nice -n 10 … -j4` bilan cheklangan**: cheklovsiz
+# `-j` bu mashinani (16 GB) qotirgan.
 #
-# **Har bir `cmake --build` ataylab `nice -n 10 … -j4` bilan cheklangan**:
-# cheklovsiz `-j` bu mashinani (16 GB) qotirgan.
-#
-# Muhit oʻzgaruvchilari (ixtiyoriy):
-#   TOOLCHAIN     llvm-mingw papkasi (standart: ~/Developer/.toolchains/
-#                 llvm-mingw-<LLVM_MINGW_VERSIYA>-ucrt-macos-universal)
-#   BREW_PREFIX   Homebrew prefiksi — Vulkan sarlavhalari va shader
-#                 kompilyatorlari shu yerdan (standart: `brew --prefix`)
-#
-# whisper.cpp `scripts/bogliqliklar.env` dagi commit'ga pinlangan: papka yoʻq boʻlsa — klonlanadi, bor boʻlsa —
-# commit tekshiriladi (macOS bilan bir xil kod yigʻilsin).
+# Muhit oʻzgaruvchisi (ixtiyoriy):
+#   TOOLCHAIN   llvm-mingw papkasi (standart: ~/Developer/.toolchains/
+#               llvm-mingw-<LLVM_MINGW_VERSIYA>-ucrt-macos-universal)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -42,19 +29,13 @@ TC="${TOOLCHAIN:-$HOME/Developer/.toolchains/llvm-mingw-${LLVM_MINGW_VERSIYA}-uc
 # CMake toolchain fayllari (`win/cmake/llvm-mingw.cmake`) shu oʻzgaruvchidan
 # oʻqiydi — skript va CMake bir xil toolchain'ni koʻrsin.
 export TOOLCHAIN="$TC"
-BREW_PREFIX="${BREW_PREFIX:-$(brew --prefix 2>/dev/null || echo /opt/homebrew)}"
-JOBS=4
+MODELLAR="$ROOT/tinyasr-modellar"
 
 ARCHLAR=()
-TEZ=0
-CPU=0
-
 for a in "$@"; do
     case "$a" in
         x64|arm64) ARCHLAR+=("$a") ;;
         hammasi)   ARCHLAR=(x64 arm64) ;;
-        --tez)     TEZ=1 ;;
-        --cpu)     CPU=1 ;;
         *) echo "Nomaʼlum argument: $a" >&2; exit 2 ;;
     esac
 done
@@ -63,7 +44,7 @@ done
 # ---------------------------------------------------------------- tekshiruv
 
 if [ ! -d "$TC" ]; then
-    cat >&2 <<EOF
+    cat >&2 <<XATO
 llvm-mingw topilmadi: $TC
 
 Oʻrnatish (bir marta):
@@ -71,142 +52,47 @@ Oʻrnatish (bir marta):
   curl -fL -O https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_VERSIYA}/llvm-mingw-${LLVM_MINGW_VERSIYA}-ucrt-macos-universal.tar.xz
   tar xf llvm-mingw-${LLVM_MINGW_VERSIYA}-ucrt-macos-universal.tar.xz
 Boshqa joyda boʻlsa: TOOLCHAIN=<papka> ./win/build-mac.sh
-
-Qolgan yordamchilar:
-  brew install ninja cmake shaderc glslang vulkan-headers wimlib
-  (--cpu bilan faqat ninja va cmake kerak)
-EOF
+XATO
     exit 1
 fi
-
 for vosita in ninja cmake; do
-    command -v "$vosita" >/dev/null || { echo "$vosita topilmadi (brew install $vosita)" >&2; exit 1; }
+    command -v "$vosita" >/dev/null || { echo "$vosita topilmadi (brew install $vosita yoki pip3 install --user $vosita)" >&2; exit 1; }
 done
-if [ "$CPU" = 0 ]; then
-    for fayl in include/vulkan/vulkan.h bin/glslc bin/glslangValidator; do
-        [ -e "$BREW_PREFIX/$fayl" ] || {
-            echo "$BREW_PREFIX/$fayl topilmadi (brew install shaderc glslang vulkan-headers)" >&2
-            echo "Vulkan'siz build uchun: ./win/build-mac.sh --cpu" >&2
-            exit 1
-        }
-    done
-fi
-
-# whisper.cpp build papkasi: Vulkan'li va CPU-only buildlar alohida turadi.
-whisper_papka() {
-    if [ "$CPU" = 1 ]; then
-        echo "whisper.cpp/build-win-$1-cpu"
-    else
-        echo "whisper.cpp/build-win-$1-dl"
-    fi
-}
 
 qadam() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
-# ------------------------------------------------------------- whisper.cpp
-#
-# GGML_BACKEND_DL — backend'lar ish paytida yuklanadigan DLL boʻlsin.
-# Statik ulansa ilova `vulkan-1.dll` ga qatʼiy bogʻlanadi va Vulkan drayveri
-# yoʻq mashinada UMUMAN ochilmaydi.
-# GGML_CPU_ALL_VARIANTS — 15 xil CPU DLL (sse42 … zen4): eski mashinada ham
-# ishlaydi, yangisida tez. **Faqat x64 da**: ggml ARM uchun variantlarni
-# Linux, Android va Apple tizimlarida biladi, Windows'da esa
-# «Unsupported ARM target OS: Windows» bilan konfiguratsiyani toʻxtatadi.
-#
-# Misollar va testlar OʻCHIRILGAN: bizga faqat kutubxonalar va DLL'lar kerak.
-# Ular build vaqtini ikki barobar uzaytiradi va ustiga
-# `examples/deprecation-warning` mingw'da umuman kompilyatsiya boʻlmaydi
-# (`EXIT_FAILURE` eʼlon qilinmagan).
-whisper_qur() {
-    local arch="$1"
-    local build
-    build="$(whisper_papka "$arch")"
-    bogliqlik_tayyorla "$ROOT/whisper.cpp" "$WHISPER_URL" "$WHISPER_COMMIT"
-    if [ "$TEZ" = 1 ] && [ -f "$build/bin/libwhisper.dll" ]; then
-        echo "whisper.cpp ($arch) — tayyor, oʻtkazib yuborildi"
-        return
-    fi
-    qadam "whisper.cpp — $arch"
-
-    local vulkan_lib="$ROOT/win/cmake/vulkan-lib/libvulkan-1-${arch}.a"
-    local variantlar=ON
-    [ "$arch" = arm64 ] && variantlar=OFF
-    local vulkan_args=(-DGGML_VULKAN=OFF)
-    if [ "$CPU" = 0 ]; then
-        vulkan_args=(
-            -DGGML_VULKAN=ON
-            -DVulkan_INCLUDE_DIR="$BREW_PREFIX/include"
-            -DVulkan_LIBRARY="$vulkan_lib"
-            -DVulkan_GLSLC_EXECUTABLE="$BREW_PREFIX/bin/glslc"
-            -DVulkan_GLSLANG_VALIDATOR_EXECUTABLE="$BREW_PREFIX/bin/glslangValidator"
-        )
-    fi
-    cmake -S whisper.cpp -B "$build" -G Ninja \
-        -DCMAKE_TOOLCHAIN_FILE="$ROOT/win/cmake/toolchain-win-${arch}.cmake" \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DGGML_BACKEND_DL=ON \
-        -DGGML_CPU_ALL_VARIANTS="$variantlar" \
-        -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF \
-        -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF \
-        -DWHISPER_BUILD_SERVER=OFF \
-        "${vulkan_args[@]}"
-    nice -n 10 cmake --build "$build" -j"$JOBS"
-}
-
-# ------------------------------------------------------------------ ilova
-
-ilova_qur() {
-    local arch="$1"
-    local wbuild
-    wbuild="$(whisper_papka "$arch")"
-    qadam "Voxly — $arch"
-    # `app.rc` ikonkani talab qiladi, u esa gitignore'da (`assets/icon_1024.png`
-    # dan yasaladi) — toza checkout'da busiz llvm-rc «AppIcon.ico not found»
-    # bilan toʻxtardi. `build.ps1` ham shunday qiladi (`make_icon.ps1`).
-    [ -f "win/res/AppIcon.ico" ] || "$ROOT/win/tools/make_icon.sh"
-    cmake -S win -B "win/build-${arch}" -G Ninja \
-        -DCMAKE_TOOLCHAIN_FILE="$ROOT/win/cmake/toolchain-win-${arch}.cmake" \
-        -DWHISPER_ROOT="$ROOT/whisper.cpp" \
-        -DWHISPER_BUILD="$ROOT/$wbuild"
-    nice -n 10 cmake --build "win/build-${arch}" -j"$JOBS"
-
-    # whisper.cpp DLL'lari .exe yonida boʻlishi shart.
-    cp -f "$wbuild/bin/"*.dll "win/build-${arch}/" 2>/dev/null || true
-
-    # llvm-mingw ish paytidagi kutubxonalari.
-    #
-    # Ilovaning oʻzi `-static` bilan yigʻiladi va ularga muhtoj emas, LEKIN
-    # whisper.cpp DLL'lari (`ggml*.dll`, `libwhisper.dll`) `BUILD_SHARED_LIBS`
-    # bilan qurilgani uchun `libc++.dll`, `libunwind.dll` va `libomp.dll` ga
-    # bogʻlanadi. Ular yonida boʻlmasa ilova UMUMAN ochilmaydi:
-    #
-    #     rubai-cli.exe - System Error
-    #     The code execution cannot proceed because libc++.dll was not found.
-    #
-    # Bu xato faqat toza Windows'da koʻrinadi — VM'da birinchi ishga
-    # tushirishdayoq chiqdi.
-    local uch="$TC/${arch/x64/x86_64}-w64-mingw32"
-    [ "$arch" = arm64 ] && uch="$TC/aarch64-w64-mingw32"
-    for d in libc++.dll libunwind.dll libomp.dll; do
-        [ -f "$uch/bin/$d" ] && cp -f "$uch/bin/$d" "win/build-${arch}/"
-    done
-
-    # Silero VAD modeli (S12) — exe yonida; oʻrnatuvchi `{app}` ga qoʻyadi.
-    vad_tayyorla "$ROOT/vad/$VAD_NOM"
-    cp -f "$ROOT/vad/$VAD_NOM" "win/build-${arch}/"
-
-    # Uchinchi tomon litsenziyalari — oʻrnatuvchi `{app}` ga qoʻyadi, tray
-    # menyusidagi «Litsenziyalar…» ochadi.
-    "$ROOT/scripts/litsenziyalar.sh" "win/build-${arch}/Litsenziyalar.txt" win
-}
+tinyasr_tayyorla "$ROOT/tinyasr"
+tinyasr_modellari "$MODELLAR"
+# Ikonka gitignore'da — `assets/icon_1024.png` dan yasaladi.
+[ -f win/res/AppIcon.ico ] || "$ROOT/win/tools/make_icon.sh"
 
 for arch in "${ARCHLAR[@]}"; do
-    whisper_qur "$arch"
-    ilova_qur "$arch"
+    qadam "tinyasr — $arch"
+    uch=x86_64; [ "$arch" = arm64 ] && uch=aarch64
+    lib="$(tinyasr_yig "$ROOT/tinyasr" "$uch-pc-windows-gnullvm")"
+
+    qadam "Voxly — $arch"
+    papka="win/build-$arch"
+    cmake -S win -B "$papka" -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$ROOT/win/cmake/toolchain-win-${arch}.cmake" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DTINYASR_INCLUDE="$ROOT/tinyasr/include" -DTINYASR_LIB="$lib"
+    nice -n 10 cmake --build "$papka" -j4
+
+    mkdir -p "$papka/models"
+    cp -f "$MODELLAR"/{en-ru-uk.tzf,uz.tzf,silero_vad.onnx} "$papka/models/"
+    # Uchinchi tomon litsenziyalari — tray menyusidagi «Лицензии…» ochadi.
+    "$ROOT/scripts/litsenziyalar.sh" "$papka/Litsenziyalar.txt" win
+
+    # Tizimda yoʻq DLL'ga bogʻlanib qolsa ilova toza Windows'da UMUMAN
+    # ochilmaydi va buni bu yerda hech kim sezmaydi — shuning uchun tekshiramiz.
+    begona="$("$TC/bin/llvm-readobj" --coff-imports "$papka/Voxly.exe" | sed -n 's/^ *Name: //p' \
+        | grep -iE '^(lib|vcruntime|msvcp|vcomp|vulkan)' || true)"
+    [ -z "$begona" ] || { echo "Xato: Voxly.exe tashqi DLL talab qiladi: $begona" >&2; exit 1; }
 done
 
 qadam "Tayyor"
 for arch in "${ARCHLAR[@]}"; do
-    echo "  win/build-${arch}/Voxly.exe"
-    echo "  win/build-${arch}/voxly-testlar.exe   (Windows'da yoki VM'da ishga tushiring)"
+    echo "  win/build-$arch/Voxly.exe"
+    echo "  win/build-$arch/voxly-testlar.exe   (Windows'da ishga tushiring)"
 done

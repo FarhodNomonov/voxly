@@ -5,7 +5,7 @@ Format — [Keep a Changelog](https://keepachangelog.com/), versiyalar —
 
 ## [Keyingi]
 
-### 1.3.0 — новый движок (macOS)
+### 1.3.0 — новый движок (macOS и Windows)
 - **tinyasr вместо Whisper.** Фраза 5–7 с: 3,3 с → 0,15 с (i7-9750H). Память
   около 150 МБ. Модели (русский + английский, узбекский) внутри программы, на
   диске всё вместе 80 МБ: первый запуск больше ничего не скачивает.
@@ -19,7 +19,11 @@ Format — [Keep a Changelog](https://keepachangelog.com/), versiyalar —
   и в 1.2).
 - Лицензия всего проекта — GPL-3.0-or-later (требование tinyasr). Исходный
   MIT-текст Kotib — в `LICENSE.Kotib-MIT`.
-- Windows пока на whisper.cpp: `src/whisper_bridge.*`, `src/nutq_bolaklari.*`.
+- **Windows на том же движке.** Одна программа без DLL и видеокарты, модели рядом
+  в папке `models`: скачивать после установки больше ничего не нужно. Архив
+  целиком — около 70 МБ. Поле «Имена и слова» есть и в Windows.
+- Архив для любого Mac (Intel и Apple Silicon в одном приложении):
+  `scripts/mac-zip.sh`.
 
 ### Voxly (форк Kotib)
 - Новое имя **Voxly**, bundle id `app.voxly.mac`. Данные переносятся из

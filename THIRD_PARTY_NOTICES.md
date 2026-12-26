@@ -39,15 +39,10 @@ non-commercial only) was **removed** from Voxly together with its engine
 
 ## Windows port (`win/`)
 
-The Windows port (`win/`, work in progress) has the same feature set minus the
-translator, auto-updater and statistics. It still uses
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) with
-[Whisper large-v3-turbo](https://github.com/openai/whisper) (MIT) and
-[rubaiSTT v2 medium](https://huggingface.co/islomov/rubaistt_v2_medium) by
-**islomov** (Apache-2.0). In addition it ships
-LLVM libc++/libunwind/OpenMP (Apache-2.0 WITH LLVM-exception), the mingw-w64
-runtime (ZPL-2.1) and is packaged with Inno Setup. Its full license file is
-built with `scripts/litsenziyalar.sh <file> win`.
+The Windows version uses the same engine and models. In addition it contains
+LLVM libc++/libunwind (Apache-2.0 WITH LLVM-exception) and the mingw-w64 runtime
+(ZPL-2.1), linked statically, and its installer is made with Inno Setup. Its full
+license file is built with `scripts/litsenziyalar.sh <file> win`.
 
 ## Voxly itself
 

@@ -13,13 +13,12 @@
 namespace rubai {
 
 // Diktovka va fayl transkripsiyasi tili — macOS'dagi `NutqTili`
-// (`src/model_tanlov.swift`). Har til — oʻz modeli bilan: rubaiSTT faqat
-// oʻzbekcha (rus nutqini ham lotin harflari bilan yozadi), rus va ingliz
-// uchun oddiy koʻp tilli Whisper (`model_tanlov.h`). Tartib macOS'dagi
-// `allCases` bilan bir xil — Sozlamalardagi roʻyxat shu tartibda.
+// (`src/model_tanlov.swift`). Rus va ingliz — bitta model, oʻzbek — alohida
+// (`model_tanlov.h`). Tartib macOS'dagi `allCases` bilan bir xil —
+// Sozlamalardagi roʻyxat shu tartibda.
 enum class NutqTili { Rus, Ingliz, Ozbek };
 
-// whisper til kodi: "ru", "en", "uz".
+// Sozlamalar faylidagi kod: "ru", "en", "uz".
 inline const wchar_t* nutqTiliKodi(NutqTili t) {
     switch (t) {
         case NutqTili::Rus: return L"ru";
@@ -65,7 +64,6 @@ struct Settings {
 
     InsertMode insertMode = InsertMode::Paste;
     bool autoStart = true;
-    bool useGpu = true;           // false = majburan CPU
     int idleUnloadSeconds = 180;  // model RAM'dan boʻshash vaqti
     bool didOnboard = false;      // Welcome oynasi koʻrsatilganmi
 
@@ -73,9 +71,13 @@ struct Settings {
     // lotin meʼyori ʻ va ʼ ni talab qiladi. macOS'da bu `Prefs.apostrof`.
     bool oddiyApostrof = false;
 
-    // Nutq tili — qaysi model va whisper tili ishlatiladi. Faylda kalit
+    // Nutq tili — qaysi model ishlatiladi. Faylda kalit
     // yoʻq boʻlsa qiymat `boshlangichNutqTili` dan (`loadSettings`).
     NutqTili nutqTili = NutqTili::Rus;
+
+    // Ismlar va atamalar, vergul bilan (macOS'dagi `Prefs.lugat`): dvigatel
+    // ularni shu imloda yozadi.
+    std::wstring lugat;
 
     // Interfeys tili (macOS'dagi `UITili.tanlangan`, kalit `ui.tili`).
     // `Tizim` — Windows tilidan (`ui_tili.h`). Ishlab turgan jarayonga
@@ -116,9 +118,9 @@ inline Settings sozlamaOynasidan(Settings fayl, const Settings& oyna) {
     fayl.micDeviceName = oyna.micDeviceName;
     fayl.insertMode = oyna.insertMode;
     fayl.autoStart = oyna.autoStart;
-    fayl.useGpu = oyna.useGpu;
     fayl.oddiyApostrof = oyna.oddiyApostrof;
     fayl.nutqTili = oyna.nutqTili;
+    fayl.lugat = oyna.lugat;
     fayl.uiTili = oyna.uiTili;
     fayl.diagnostikaTugash = oyna.diagnostikaTugash;
     fayl.llmProvayder = oyna.llmProvayder;

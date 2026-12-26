@@ -7,7 +7,7 @@
 # fayl ham oʻzi yangilanadi.
 #
 #   ./scripts/litsenziyalar.sh <chiqish-fayli>        # macOS: tinyasr + modellar
-#   ./scripts/litsenziyalar.sh <chiqish-fayli> win    # Windows: whisper.cpp + LLVM/mingw ish vaqti kutubxonalari
+#   ./scripts/litsenziyalar.sh <chiqish-fayli> win    # Windows: + LLVM/mingw ish vaqti kutubxonalari
 #
 # `src/build.sh` (→ Contents/Resources) va `win/build-mac.sh` (→ exe yonida)
 # chaqiradi. Oflayn tarjimon (CTranslate2, SentencePiece, NLLB) ikkala platformadan olib tashlangan. Manba yetishmasa — xato: litsenziyasiz binar tarqatilmasin.
@@ -24,7 +24,6 @@ BOLIMLAR=(
     "Voxly — GNU GPL v3 (tinyasr ham / also tinyasr)|LICENSE"
     "Kotib — Voxly asosi / the project Voxly is based on|LICENSE.Kotib-MIT"
 )
-[ "$WIN" = 1 ] && BOLIMLAR+=("whisper.cpp / ggml|whisper.cpp/LICENSE")
 
 for b in "${BOLIMLAR[@]}"; do
     f="$ROOT/${b#*|}"
@@ -50,7 +49,7 @@ done
         echo
         echo
         echo "────────────────────────────────────────────────────────────────"
-        echo "LLVM libc++ / libunwind / OpenMP, mingw-w64 (faqat Windows)"
+        echo "LLVM libc++ / libunwind, mingw-w64 (faqat Windows)"
         echo "────────────────────────────────────────────────────────────────"
         echo
         echo "Apache License v2.0 with LLVM Exceptions — https://llvm.org/LICENSE.txt"
@@ -62,16 +61,8 @@ done
     echo "Modellar / Models"
     echo "────────────────────────────────────────────────────────────────"
     echo
-    if [ "$WIN" = 1 ]; then
-        echo "rubaiSTT v2 medium — islomov — Apache License 2.0"
-        echo "  https://huggingface.co/islomov/rubaistt_v2_medium"
-        echo "  https://www.apache.org/licenses/LICENSE-2.0"
-        echo "OpenAI Whisper (large-v3-turbo, medium) — MIT — https://github.com/openai/whisper/blob/main/LICENSE"
-        echo "  ggml nusxasi: https://huggingface.co/ggerganov/whisper.cpp"
-    else
-        echo "tinyasr en-ru-uk, uz — GNU GPL v3 or later — https://github.com/dkaraush/tinyasr/tree/$TINYASR_COMMIT/models"
-        echo "  YODAS v3 (ESPnet, CC BY 3.0) asosida oʻrgatilgan / trained primarily on YODAS v3"
-    fi
+    echo "tinyasr en-ru-uk, uz — GNU GPL v3 or later — https://github.com/dkaraush/tinyasr/tree/$TINYASR_COMMIT/models"
+    echo "  YODAS v3 (ESPnet, CC BY 3.0) asosida oʻrgatilgan / trained primarily on YODAS v3"
     echo
     echo "────────────────────────────────────────────────────────────────"
     echo "Silero VAD (ilova bilan birga / bundled)"

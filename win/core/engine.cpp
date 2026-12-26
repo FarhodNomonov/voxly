@@ -1,76 +1,85 @@
-// Whisper yadrosi — model yuklash, transkripsiya navbati, RAM'ni boʻshatish.
-// Interfeys va izohlar — `engine.h`.
+// Nutqni tanish yadrosi — model yuklash, transkripsiya navbati, RAM'ni
+// boʻshatish. Interfeys va izohlar — `engine.h`.
 
 #include "engine.h"
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
 
-#include "samples.h"
+#include "nutq_bridge.h"
 #include "ui_tili.h"
 #include "util.h"
-#include "whisper_bridge.h"
 
 namespace rubai {
 
 namespace {
 
-// Hisoblash oqimlari soni — fizik yadrolar soni (macOS'dagi `Whisper.oqimlar`
-// ning Intel qoidasi). Hyper-Threading'ning mantiqiy yadrolari whisper'ni
-// SEKINLASHTIRADI (i7-9750H, 6 yadro / 12 oqim: 10 oqim — 21,4 s, 6 oqim —
-// 19,3 s). Ilgari bu yerda «mantiqiy yadrolar − 2» turardi. Bir marta
-// hisoblanadi.
-int fizikYadrolar() {
+using Soat = std::chrono::steady_clock;
+
+int millisekund(Soat::time_point t0) {
+    return static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(Soat::now() - t0).count());
+}
+
+// Tezkor fizik yadrolar soni: gibrid protsessorda (Intel P+E) tejamkorlari
+// hisobga olinmaydi — ular aralashsa ish sekinlashadi. 0 — aniqlab boʻlmadi.
+int tezkorYadrolar() {
     DWORD bayt = 0;
-    GetLogicalProcessorInformation(nullptr, &bayt);
+    GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &bayt);
     if (bayt == 0) return 0;
-    std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> info(
-        bayt / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
-    if (!GetLogicalProcessorInformation(info.data(), &bayt)) return 0;
+    std::vector<unsigned char> b(bayt);
+    auto yozuv = [&](DWORD i) {
+        return reinterpret_cast<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(b.data() + i);
+    };
+    if (!GetLogicalProcessorInformationEx(RelationProcessorCore, yozuv(0), &bayt)) return 0;
     int n = 0;
-    for (const auto& i : info) {
-        if (i.Relationship == RelationProcessorCore) n++;
+    BYTE eng = 0;
+    for (DWORD i = 0; i < bayt; i += yozuv(i)->Size) {
+        const BYTE k = yozuv(i)->Processor.EfficiencyClass;
+        if (k > eng) {
+            eng = k;
+            n = 0;
+        }
+        if (k == eng) n++;
     }
     return n;
 }
 
-int defaultThreads() {
+// Hisoblash oqimlari — macOS'dagi `Nutq.oqimlar` bilan bir xil qoida:
+// uchtadan keyin foyda deyarli yoʻq, toʻrttadan koʻpi ortiqcha.
+int oqimlar() {
     static const int n = [] {
-        const int fizik = fizikYadrolar();
-        if (fizik > 0) return fizik;
-        // Aniqlab boʻlmadi — eski qoida: mantiqiy yadrolar − 2, kamida 4.
-        SYSTEM_INFO si{};
-        GetSystemInfo(&si);
-        const int m = (int)si.dwNumberOfProcessors - 2;
-        return m < 4 ? 4 : m;
+        const int y = tezkorYadrolar();
+        return y > 0 ? std::min(4, y) : 2;
     }();
     return n;
 }
 
-// whisper.cpp/ggml xabarlari -> bizning log fayl.
-// (Grafik ilovada stderr yoʻq, bu xabarlar aks holda yoʻqoladi.)
-void forwardWhisperLog(const char* msg) {
-    if (!msg) return;
-    std::wstring w = toWide(msg);
-    while (!w.empty() && (w.back() == L'\n' || w.back() == L'\r')) w.pop_back();
-    if (!w.empty()) logWrite(L"whisper: " + w);
+std::wstring modelYoli(const wchar_t* fayl) {
+    const std::wstring exe = exeDir();
+    return exe.empty() ? std::wstring() : exe + L"\\" + kModelPapka + L"\\" + fayl;
+}
+
+// Bosh va oxirgi boʻshliqlarsiz.
+std::wstring qirqilgan(const std::wstring& s) {
+    const size_t a = s.find_first_not_of(L" \t\r\n");
+    if (a == std::wstring::npos) return {};
+    return s.substr(a, s.find_last_not_of(L" \t\r\n") - a + 1);
 }
 
 }  // namespace
 
 // Qulflash qoidasi:
-//   - `mu` navbat, stopping, preloadQueued va lastUse ni himoya qiladi.
-//   - `loaded` atomik: model holatini uzoq davom etadigan yuklash paytida
-//     ham toʻsqinliksiz oʻqish mumkin boʻlishi kerak.
-//   - `backend` alohida qisqa qulf ostida — u faqat matn koʻrsatish uchun.
-//   - whisper_context'ga FAQAT ishchi oqim tegadi (u global singleton).
+//   - `mu` sozlamalar (til, lugʻat, band), navbat, stopping, preloadQueued va
+//     lastUse ni himoya qiladi;
+//   - `yuklangan` va `nutq_*` ga FAQAT ishchi oqim tegadi.
 struct Engine::Impl {
     struct Job {
         std::vector<float> samples;
@@ -81,256 +90,104 @@ struct Engine::Impl {
         std::function<void()> vazifa;
     };
 
-    std::wstring modelPath;  // faqat setModelPath/ishchi oqim, mu ostida
-    std::atomic<bool> useGpu{true};
-    std::atomic<int> idleSeconds{180};
-    // Uzoq ish davomida idle boʻshatishni toʻxtatib turadi (`setBand`).
-    std::atomic<bool> band{false};
-    std::atomic<bool> loaded{false};
-    // Sozlamalardagi til (`setNutqTili`) va yuklangan model qaysi til
-    // uchun (faqat ishchi oqim oʻqiydi/yozadi).
-    std::atomic<NutqTili> til{NutqTili::Ozbek};
-    NutqTili yuklanganTil = NutqTili::Ozbek;
-
     mutable std::mutex mu;
     std::condition_variable cv;
     std::deque<Job> queue;
+    NutqTili til = NutqTili::Rus;
+    std::wstring lugat;
+    // Uzoq ish davomida idle boʻshatish toʻxtaydi va til `bandTil` da qotadi.
+    bool band = false;
+    NutqTili bandTil = NutqTili::Rus;
+    int idleSeconds = 180;
+    bool preloadQueued = false;
+    Soat::time_point lastUse = Soat::now();
+
     bool stopping = false;
-    // `stopping` ning qulfsiz nusxasi — whisper'ning abort callback'i ichidan
-    // (ggml oqimlaridan) oʻqiladi: ilova yopilayotganda fayl ishi keyingi
-    // tekshiruvda toʻxtaydi (E4).
+    // `stopping` ning qulfsiz nusxasi — fayl ishi uni har gapdan keyin
+    // tekshiradi: ilova yopilayotganda tez toʻxtaydi (E4).
     std::atomic<bool> toxtatilmoqda{false};
     // Ishchi oqim `run()` dan chiqdi — `shutdown` buni chegaralangan kutadi.
     bool tugadi = false;
     std::condition_variable cvTugadi;
-    bool preloadQueued = false;
-    // `Engine::unload()` soʻrovi. Ilgari u `idleSeconds` ni 10 ga tushirardi
-    // va qiymat sessiya oxirigacha shunday qolardi: GPU almashtirilgandan
-    // keyin model har 10 s boʻsh turishda RAM'dan chiqib ketardi (E3).
-    bool unloadQueued = false;
-    std::chrono::steady_clock::time_point lastUse = std::chrono::steady_clock::now();
 
-    mutable std::mutex backendMu;
-    std::wstring backend;
+    // Xotiradagi model fayli (nullptr — yuklanmagan). Rus va ingliz — bitta fayl.
+    const wchar_t* yuklangan = nullptr;
 
     std::thread worker;
 
     void run();
-    // `ensureLoaded` ni faqat ishchi oqim chaqirishi kerak — nomdagi
-    // «FromWorker» buni eslatib turadi.
-    bool ensureLoadedFromWorker(std::wstring& e) { return ensureLoaded(e, false); }
-    TranscribeResult doTranscribe(const std::vector<float>& samples);
-    // `isitish` — faqat oldindan yuklashda (foydalanuvchi kutmayotganda).
-    bool ensureLoaded(std::wstring& errOut, bool isitish);
-    void warmUp();
-    void unloadFromWorker();
-
-    void setBackend(const std::wstring& b) {
-        std::lock_guard<std::mutex> lock(backendMu);
-        backend = b;
+    bool tayyorla(std::wstring& xato);
+    void bosat(const wchar_t* sabab);
+    TranscribeResult ogir(const std::vector<float>& samples);
+    void ishlatildi() {
+        std::lock_guard<std::mutex> lock(mu);
+        lastUse = Soat::now();
     }
 };
 
 // ---------------------------------------------------------------- yuklash
 
-namespace {
-
-std::wstring gpuBelgisi() {
-    const std::wstring p = localAppDataDir();
-    return p.empty() ? std::wstring() : p + L"\\gpu-ochilmoqda";
-}
-
-// Belgini yozadi; obʼyekt yoʻq qilinganda (funksiyadan har qanday chiqishda)
-// oʻchiradi. Jarayon yiqilsa destruktor ishlamaydi — belgi qoladi.
-struct GpuBelgisi {
-    bool faol = false;
-    explicit GpuBelgisi(bool yoz) {
-        if (!yoz) return;
-        const std::wstring b = gpuBelgisi();
-        if (b.empty()) return;
-        HANDLE h = CreateFileW(b.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                               FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (h == INVALID_HANDLE_VALUE) return;
-        CloseHandle(h);
-        faol = true;
-    }
-    ~GpuBelgisi() {
-        if (faol) Engine::gpuBelgisiniOchir();
-    }
-    GpuBelgisi(const GpuBelgisi&) = delete;
-    GpuBelgisi& operator=(const GpuBelgisi&) = delete;
-};
-
-}  // namespace
-
-bool Engine::Impl::ensureLoaded(std::wstring& errOut, bool isitish) {
-    const NutqTili kerakli = til.load();
-    std::wstring path;
+bool Engine::Impl::tayyorla(std::wstring& xato) {
+    NutqTili kerakli;
+    std::string lugatU8;
     {
         std::lock_guard<std::mutex> lock(mu);
-        path = modelPath;
+        kerakli = band ? bandTil : til;
+        lugatU8 = toUtf8(lugat);
     }
-    const bool majburiyYol = !path.empty();
+    nutq_sozla(modelTilKodi(kerakli), lugatU8.c_str());
+    const wchar_t* fayl = modelFayli(kerakli);
+    if (yuklangan && std::wstring(yuklangan) == fayl) return true;
 
-    if (loaded.load()) {
-        if (yuklanganTil == kerakli) return true;
-        // Fayl ishi ketyapti — boʻlaklar orasida til/model almashsa matn
-        // ikki tilda chiqardi. Ish boshlangan tilda tugaydi.
-        if (band.load()) return true;
-        // Rus va ingliz — bitta model: faqat whisper tili almashadi
-        // (macOS'dagi `Whisper.modelniYukla` bilan bir xil).
-        if (majburiyYol || birXilModel(yuklanganTil, kerakli)) {
-            rubai_set_language(toUtf8(nutqTiliKodi(kerakli)).c_str());
-            yuklanganTil = kerakli;
-            logWrite(std::wstring(L"nutq tili → ") + nutqTiliKodi(kerakli) +
-                     L" (model oʻsha)");
-            return true;
-        }
-        logWrite(std::wstring(L"nutq tili oʻzgardi → ") + nutqTiliKodi(kerakli) +
-                 L": model almashtirilmoqda");
-        unloadFromWorker();
-    }
-
-    // Til — model bilan birga, har yuklanishda (whisper_bridge.c ichki holati).
-    rubai_set_language(toUtf8(nutqTiliKodi(kerakli)).c_str());
-    if (path.empty()) path = Engine::findModel(kerakli);
-    if (path.empty()) {
-        errOut = tr(L"Модель распознавания не найдена — нажмите «Скачать» в разделе «Диктовка».",
-                    L"Speech model not found — click “Download” on the Dictate tab.");
-        logWrite(std::wstring(L"XATO: model fayli topilmadi (til ") + nutqTiliKodi(kerakli) +
-                 L", " + modelUchun(kerakli).fayl + L")");
+    const std::wstring yol = Engine::findModel(kerakli);
+    if (yol.empty()) {
+        xato = Engine::modelYoqXabari();
+        logWrite(std::wstring(L"XATO: model fayllari topilmadi: ") + modelYoli(fayl));
         return false;
     }
-
-    // whisper.cpp yoʻlni char* sifatida oladi — lotin boʻlmagan foydalanuvchi
-    // nomlarida (C:\Users\Аброр\...) qisqa 8.3 yoʻlga oʻtkaziladi. Qisqa
-    // nomlar oʻchirilgan diskda bu ham boʻlmaydi — u holda fayl `_wfopen`
-    // bilan ochilib, oʻz oʻquvchimiz orqali beriladi (`rubai_load_w`). 1.2 dan
-    // ilova va model foydalanuvchi profilida (per-user, S7), shuning uchun
-    // kirillcha nomli har bir foydalanuvchi shu yoʻldan oʻtishi mumkin.
-    const std::string cpath = pathForC(path);
-    if (cpath.empty()) logWrite(L"model yoʻli ASCII emas va qisqa nom yoʻq — keng belgili ochish");
-    auto yukla = [&](bool gpu) {
-        return cpath.empty() ? rubai_load_w(path.c_str(), gpu ? 1 : 0)
-                             : rubai_load_ex(cpath.c_str(), gpu ? 1 : 0);
-    };
-
-    const bool wantGpu = useGpu.load();
-    // GPU yuklash va isitish (birinchi GPU hisobi) — drayver yiqilishi
-    // mumkin boʻlgan yagona joylar. Belgi shu funksiya oxirigacha turadi.
-    const GpuBelgisi belgi(wantGpu);
-    logWrite(L"model yuklanmoqda: " + path + (wantGpu ? L" (GPU)" : L" (CPU)") + L", til " +
-             nutqTiliKodi(kerakli));
-    const auto t0 = std::chrono::steady_clock::now();
-    int rc = yukla(wantGpu);
-
-    if (rc != 0 && wantGpu) {
-        // GPU'da yuklanmadi — CPU'ga tushamiz. Obunachilarning eski yoki
-        // drayveri buzuq GPU'larida ilova baribir ishlashi kerak.
-        logWrite(L"GPU'da yuklanmadi (" + toWide(rubai_last_error()) + L") — CPU'ga oʻtilmoqda");
-        rc = yukla(false);
-    }
-
-    if (rc != 0) {
-        // Oʻrnatuvchi endi model olib kelmaydi — qayta oʻrnatish yordam bermaydi.
-        errOut = tr(L"Не удалось загрузить модель. Файл может быть повреждён —\n"
-                    L"удалите его и скачайте заново в разделе «Диктовка»:\n",
-                    L"Couldn't load the model. The file may be corrupted —\n"
-                    L"delete it and download it again on the Dictate tab:\n") +
-                 path;
-        logWrite(L"XATO: rubai_load = " + std::to_wstring(rc) + L" (" + toWide(rubai_last_error()) +
-                 L")");
+    yuklangan = nullptr;
+    const auto t0 = Soat::now();
+    // Yoʻl UTF-8 da: dvigatel uni oʻzi UTF-16 ga oʻgiradi, kirillcha
+    // foydalanuvchi nomlari (C:\Users\Аброр\…) ham ishlaydi.
+    if (nutq_yukla(toUtf8(yol).c_str(), toUtf8(modelYoli(kVadFayli)).c_str(), oqimlar()) != 0) {
+        logWrite(std::wstring(L"XATO: ") + fayl + L" yuklanmadi: " + toWide(nutq_xato()));
+        xato = tr(L"Не удалось загрузить модель. Скачайте Voxly заново.",
+                  L"Couldn't load the model. Download Voxly again.");
         return false;
     }
-
-    const double secs =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    setBackend(toWide(rubai_backend_name()));
-    yuklanganTil = kerakli;
-    loaded.store(true);
-    logWrite(L"model yuklandi: " + toWide(rubai_backend_name()) + L", " +
-             std::to_wstring((int)(secs * 1000)) + L" ms, oqimlar: " +
-             std::to_wstring(defaultThreads()));
-
-    // Isitish faqat oldindan yuklashda va faqat GPU'da (E3). Ilgari u HAR
-    // yuklanishda — 180 s boʻsh turishdan keyin foydalanuvchi diktovkani
-    // kutib turganda ham, CPU'da ham — ishlardi va birinchi diktovkani
-    // ~3,4 s kechiktirardi. CPU'da kompilyatsiya qilinadigan shader yoʻq;
-    // diktovka paytidagi yuklanishda esa isitish shunchaki ortiqcha bir
-    // transkripsiya — quvur baribir haqiqiy ovoz bilan isiydi.
-    if (isitish && std::string(rubai_backend_name()) != "CPU") warmUp();
+    yuklangan = fayl;
+    logWrite(std::wstring(L"model yuklandi: ") + fayl + L", til " + nutqTiliKodi(kerakli) + L", " +
+             std::to_wstring(millisekund(t0)) + L" ms, oqimlar: " + std::to_wstring(oqimlar()));
     return true;
 }
 
-// Vulkan (va qisman CUDA) birinchi inference'da shader/pipeline'larni
-// kompilyatsiya qiladi. Uni shu yerda, foydalanuvchi kutmayotgan paytda
-// oʻtkazamiz — aks holda BIRINCHI diktovka oʻnlab soniya davom etadi.
-//
-// Encoder har doim 30 soniyalik oynada ishlaydi, shuning uchun qisqa
-// namuna ham butun quvurni isitadi.
-void Engine::Impl::warmUp() {
-    const auto t0 = std::chrono::steady_clock::now();
-
-    // Toza sukunat emas — juda past shovqin. Sukunatda whisper erta
-    // toʻxtashi va quvurning bir qismi isimay qolishi mumkin.
-    std::vector<float> dummy(16000);
-    for (size_t i = 0; i < dummy.size(); i++) {
-        dummy[i] = (float)((i * 2654435761u) % 2001) / 1000.0f * 0.001f - 0.001f;
-    }
-
-    char* c = rubai_transcribe(dummy.data(), (int)dummy.size(), defaultThreads());
-    if (c) rubai_free_str(c);
-
-    const double secs =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    logWrite(L"isitish tugadi: " + std::to_wstring((int)(secs * 1000)) + L" ms");
-}
-
-void Engine::Impl::unloadFromWorker() {
-    if (!loaded.load()) return;
-    rubai_unload();
-    loaded.store(false);
-    setBackend(L"");
+void Engine::Impl::bosat(const wchar_t* sabab) {
+    if (!yuklangan) return;
+    nutq_boshat();
+    yuklangan = nullptr;
+    if (sabab) logWrite(std::wstring(L"model RAM'dan boʻshatildi (") + sabab + L")");
 }
 
 // ------------------------------------------------------------ transkripsiya
 
-TranscribeResult Engine::Impl::doTranscribe(const std::vector<float>& samples) {
+TranscribeResult Engine::Impl::ogir(const std::vector<float>& samples) {
     TranscribeResult r;
-
     if (samples.empty()) {
         r.error = tr(L"Звук не записан", L"No audio was recorded");
         return r;
     }
+    if (!tayyorla(r.error)) return r;
 
-    std::wstring err;
-    if (!ensureLoaded(err, false)) {
-        r.error = err;
-        return r;
-    }
-
-    const auto t0 = std::chrono::steady_clock::now();
-    char* c = rubai_transcribe(samples.data(), (int)samples.size(), defaultThreads());
-    r.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-
+    const auto t0 = Soat::now();
+    char* c = nutq_matn(samples.data(), static_cast<int>(samples.size()));
+    r.seconds = millisekund(t0) / 1000.0;
     if (!c) {
         r.error = tr(L"Не удалось распознать", L"Transcription failed");
-        logWrite(L"XATO: rubai_transcribe = NULL (" + toWide(rubai_last_error()) + L")");
+        logWrite(L"XATO: nutq_matn: " + toWide(nutq_xato()));
         return r;
     }
-
-    r.text = toWide(c);
-    rubai_free_str(c);
-
-    // Bosh/oxirgi boʻshliqlarni olib tashlaymiz (whisper segmentlari
-    // odatda " " bilan boshlanadi).
-    const size_t a = r.text.find_first_not_of(L" \t\r\n");
-    if (a == std::wstring::npos) {
-        r.text.clear();
-    } else {
-        const size_t b = r.text.find_last_not_of(L" \t\r\n");
-        r.text = r.text.substr(a, b - a + 1);
-    }
+    r.text = qirqilgan(toWide(c));
+    nutq_satr_boshat(c);
     return r;
 }
 
@@ -340,33 +197,26 @@ void Engine::Impl::run() {
     for (;;) {
         Job job;
         bool haveJob = false;
-        bool bosat = false;
         bool yukla = false;
-
         {
             std::unique_lock<std::mutex> lock(mu);
-
             // Navbat boʻsh boʻlsa: idle vaqtigacha kutamiz, soʻng modelni
-            // RAM'dan boʻshatamiz (macOS versiyasidagi 180 s qoidasi).
-            while (queue.empty() && !stopping && !preloadQueued && !unloadQueued) {
-                if (!loaded.load() || band.load()) {
+            // RAM'dan boʻshatamiz (macOS'dagi 180 s qoidasi).
+            while (queue.empty() && !stopping && !preloadQueued) {
+                if (!yuklangan || band) {
                     // Band boʻlsa ham shu yerda kutamiz, lekin taymersiz —
                     // ish tugaganda `setBand(false)` bizni uygʻotadi.
                     cv.wait(lock);
                     continue;
                 }
-                const auto deadline = lastUse + std::chrono::seconds(idleSeconds.load());
-                if (cv.wait_until(lock, deadline) == std::cv_status::timeout && queue.empty() &&
-                    !preloadQueued && std::chrono::steady_clock::now() >= deadline) {
-                    unloadFromWorker();
-                    logWrite(L"model RAM'dan boʻshatildi (ishlatilmadi)");
+                const auto muddat = lastUse + std::chrono::seconds(idleSeconds);
+                if (cv.wait_until(lock, muddat) == std::cv_status::timeout && queue.empty() &&
+                    !preloadQueued && !band &&
+                    Soat::now() >= lastUse + std::chrono::seconds(idleSeconds)) {
+                    bosat(L"ishlatilmadi");
                 }
             }
-
             if (stopping && queue.empty()) break;
-
-            bosat = unloadQueued;
-            unloadQueued = false;
             if (!queue.empty()) {
                 job = std::move(queue.front());
                 queue.pop_front();
@@ -376,41 +226,21 @@ void Engine::Impl::run() {
             preloadQueued = false;
         }
 
-        // Boʻshatish soʻrovi oldindan yuklashdan OLDIN bajariladi: GPU
-        // almashtirilganda ikkalasi birga keladi (`applySettings`).
-        if (bosat && loaded.load()) {
-            unloadFromWorker();
-            logWrite(L"model RAM'dan boʻshatildi (soʻrov boʻyicha)");
-        }
-
         if (!haveJob) {
-            if (yukla) {
-                // Oldindan yuklash — model va GPU quvurini tayyorlaymiz.
-                std::wstring err;
-                ensureLoaded(err, true);
-            }
-            std::lock_guard<std::mutex> lock(mu);
-            lastUse = std::chrono::steady_clock::now();
-            continue;
-        }
-
-        if (job.vazifa) {
+            std::wstring xato;
+            if (yukla) tayyorla(xato);
+            ishlatildi();
+        } else if (job.vazifa) {
             job.vazifa();
-            std::lock_guard<std::mutex> lock(mu);
-            lastUse = std::chrono::steady_clock::now();
-            continue;
+            ishlatildi();
+        } else {
+            TranscribeResult r = ogir(job.samples);
+            ishlatildi();
+            if (job.done) job.done(std::move(r));
         }
-
-        TranscribeResult r = doTranscribe(job.samples);
-
-        {
-            std::lock_guard<std::mutex> lock(mu);
-            lastUse = std::chrono::steady_clock::now();
-        }
-        if (job.done) job.done(std::move(r));
     }
 
-    unloadFromWorker();
+    bosat(nullptr);
     std::lock_guard<std::mutex> lock(mu);
     tugadi = true;
     cvTugadi.notify_all();
@@ -419,15 +249,6 @@ void Engine::Impl::run() {
 // ------------------------------------------------------------------- API
 
 Engine::Engine() : d(new Impl) {
-    rubai_set_log(forwardWhisperLog);
-    // Silero VAD (S12) — exe yonida; har model yuklanishida VAD ham yuklanadi.
-    // Yoʻq boʻlsa diktovka 1.1 dagi kabi boʻlaksiz ishlaydi.
-    const std::wstring vad = exeDir() + L"\\ggml-silero-v6.2.0.bin";
-    if (fileExists(vad)) {
-        rubai_set_vad_path_w(vad.c_str());
-    } else {
-        logWrite(L"VAD modeli topilmadi (" + vad + L") — ovoz boʻlaklarga boʻlinmaydi");
-    }
     d->worker = std::thread([this] { d->run(); });
 }
 
@@ -442,47 +263,41 @@ Engine& Engine::instance() {
 }
 
 std::wstring Engine::findModel(NutqTili til) {
-    const MalumModel& m = modelUchun(til);
-    const std::wstring exe = exeDir();
-    const std::wstring local = localAppDataDir();
-    const std::wstring candidates[] = {
-        exe.empty() ? std::wstring() : exe + L"\\models\\" + m.fayl,
-        exe.empty() ? std::wstring() : exe + L"\\" + m.fayl,
-        local.empty() ? std::wstring() : local + L"\\models\\" + m.fayl,
-    };
-    for (const auto& p : candidates) {
-        if (p.empty()) continue;
-        WIN32_FILE_ATTRIBUTE_DATA a{};
-        if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) continue;
-        if (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        const long long hajm =
-            (static_cast<long long>(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
-        if (hajm == m.hajm) return p;
-    }
-    return {};
+    const std::wstring model = modelYoli(modelFayli(til));
+    return fileExists(model) && fileExists(modelYoli(kVadFayli)) ? model : std::wstring();
 }
 
-void Engine::setNutqTili(NutqTili til) { d->til.store(til); }
+std::wstring Engine::modelYoqXabari() {
+    return tr(L"Рядом с Voxly.exe нет папки models. Распакуйте архив целиком и запустите "
+              L"Voxly из распакованной папки.",
+              L"The models folder is missing next to Voxly.exe. Extract the whole archive and "
+              L"start Voxly from the extracted folder.");
+}
 
-NutqTili Engine::nutqTili() const { return d->til.load(); }
-
-void Engine::setModelPath(const std::wstring& path) {
+void Engine::setNutqTili(NutqTili til) {
     std::lock_guard<std::mutex> lock(d->mu);
-    d->modelPath = path;
+    d->til = til;
 }
 
-void Engine::setUseGpu(bool on) { d->useGpu = on; }
+NutqTili Engine::nutqTili() const {
+    std::lock_guard<std::mutex> lock(d->mu);
+    return d->til;
+}
 
-void Engine::setIdleUnloadSeconds(int seconds) { d->idleSeconds = seconds < 10 ? 10 : seconds; }
+void Engine::setLugat(const std::wstring& lugat) {
+    std::lock_guard<std::mutex> lock(d->mu);
+    d->lugat = lugat;
+}
+
+void Engine::setIdleUnloadSeconds(int seconds) {
+    std::lock_guard<std::mutex> lock(d->mu);
+    d->idleSeconds = std::max(10, seconds);
+}
 
 void Engine::preload() {
     {
-        // `loaded` bu yerda TEKSHIRILMAYDI: `unload()` dan keyin darhol
-        // chaqirilganda (GPU almashtirish) model hali boʻshatilmagan boʻladi
-        // va ilgari preload jim qaytardi (E3). `ensureLoaded` yuklangan
-        // modelda hech narsa qilmaydi.
         std::lock_guard<std::mutex> lock(d->mu);
-        if (d->stopping || d->preloadQueued) return;
+        if (d->stopping) return;
         d->preloadQueued = true;
     }
     d->cv.notify_one();
@@ -494,7 +309,6 @@ void Engine::transcribeAsync(std::vector<float> samples,
         std::lock_guard<std::mutex> lock(d->mu);
         if (d->stopping) return;
         d->queue.push_back({std::move(samples), std::move(done), nullptr});
-        d->lastUse = std::chrono::steady_clock::now();
     }
     d->cv.notify_one();
 }
@@ -518,56 +332,48 @@ TranscribeResult Engine::transcribe(const std::vector<float>& samples) {
     return result;
 }
 
-int Engine::transcribeSegments(const std::vector<float>& samples, rubai_progress_cb pcb, void* pud,
-                               rubai_abort_cb acb, void* aud, std::vector<Segment>& chiqish,
+int Engine::transcribeSegments(const std::vector<float>& samples,
+                               const std::function<void(int)>& jarayon,
+                               const std::function<bool()>& bekor, std::vector<Segment>& chiqish,
                                std::wstring& xato) {
     std::mutex m;
     std::condition_variable cv;
     bool tayyor = false;
     int rc = 1;
 
-    // Chaqiruvchining bekor qilish tekshiruviga «ilova yopilmoqda» qoʻshiladi (E4).
-    struct Toxtat {
-        rubai_abort_cb acb;
-        void* aud;
-        const std::atomic<bool>* yopilmoqda;
-    };
-    Toxtat toxtat{acb, aud, &d->toxtatilmoqda};
-    const rubai_abort_cb birga = [](void* ud) -> bool {
-        const auto* t = static_cast<const Toxtat*>(ud);
-        return t->yopilmoqda->load() || (t->acb && t->acb(t->aud));
-    };
+    // C callback'lar shu tuzilma orqali ishlaydi. Bekor qilish tekshiruviga
+    // «ilova yopilmoqda» qoʻshiladi (E4).
+    struct Kontekst {
+        const std::function<void(int)>& jarayon;
+        const std::function<bool()>& bekor;
+        const std::atomic<bool>& yopilmoqda;
+        std::vector<Segment>& chiqish;
+    } kontekst{jarayon, bekor, d->toxtatilmoqda, chiqish};
 
     auto vazifa = [&] {
-        std::wstring err;
-        if (!d->ensureLoadedFromWorker(err)) {
-            xato = err;
-            rc = 1;
-        } else {
-            rc = rubai_transcribe_segments(samples.data(), (int)samples.size(), defaultThreads(),
-                                           pcb, pud, birga, &toxtat);
-            if (rc == 0) {
-                const int n = rubai_n_segments();
-                chiqish.reserve(chiqish.size() + (n > 0 ? (size_t)n : 0));
-                for (int i = 0; i < n; ++i) {
-                    const char* c = rubai_segment_text(i);
-                    if (!c) continue;
-                    // MUHIM: koʻrsatkich whisper'ning ichki buferiga —
-                    // darhol nusxa olamiz, `rubai_free_str` chaqirilmaydi.
-                    std::wstring t = toWide(c);
-                    const size_t a = t.find_first_not_of(L" \t\r\n");
-                    if (a == std::wstring::npos) continue;  // faqat boʻshliq
-                    const size_t b = t.find_last_not_of(L" \t\r\n");
+        if (d->tayyorla(xato)) {
+            rc = nutq_gaplar(
+                samples.data(), static_cast<int>(samples.size()),
+                [](const char* matn, double boshi, double oxiri, void* ud) {
                     Segment s;
-                    s.matn = t.substr(a, b - a + 1);
-                    s.t0 = rubai_segment_t0(i) / 100.0;
-                    s.t1 = rubai_segment_t1(i) / 100.0;
-                    chiqish.push_back(std::move(s));
-                }
-            } else if (rc != 2) {
+                    s.matn = qirqilgan(toWide(matn));
+                    s.t0 = boshi;
+                    s.t1 = oxiri;
+                    if (!s.matn.empty())
+                        static_cast<Kontekst*>(ud)->chiqish.push_back(std::move(s));
+                },
+                [](int foiz, void* ud) {
+                    const auto* k = static_cast<Kontekst*>(ud);
+                    if (k->jarayon) k->jarayon(foiz);
+                },
+                [](void* ud) -> bool {
+                    const auto* k = static_cast<Kontekst*>(ud);
+                    return k->yopilmoqda.load() || (k->bekor && k->bekor());
+                },
+                &kontekst);
+            if (rc == 1) {
                 xato = tr(L"Не удалось распознать.", L"Transcription failed.");
-                logWrite(L"XATO: rubai_transcribe_segments = " + std::to_wstring(rc) + L" (" +
-                         toWide(rubai_last_error()) + L")");
+                logWrite(L"XATO: nutq_gaplar: " + toWide(nutq_xato()));
             }
         }
         std::lock_guard<std::mutex> lock(m);
@@ -582,7 +388,6 @@ int Engine::transcribeSegments(const std::vector<float>& samples, rubai_progress
             return 1;
         }
         d->queue.push_back({{}, nullptr, vazifa});
-        d->lastUse = std::chrono::steady_clock::now();
     }
     d->cv.notify_one();
 
@@ -592,41 +397,13 @@ int Engine::transcribeSegments(const std::vector<float>& samples, rubai_progress
 }
 
 void Engine::setBand(bool band) {
-    d->band.store(band);
-    // Uygʻotamiz: band olib tashlangan boʻlsa idle hisobi qaytadan boshlansin.
     {
         std::lock_guard<std::mutex> lock(d->mu);
-        d->lastUse = std::chrono::steady_clock::now();
+        if (band && !d->band) d->bandTil = d->til;
+        d->band = band;
+        d->lastUse = Soat::now();  // idle hisobi qaytadan boshlansin
     }
     d->cv.notify_all();
-}
-
-void Engine::unload() {
-    // Modelni faqat ishchi oqim boʻshatishi mumkin (whisper_context unga
-    // tegishli) — soʻrov qoʻyib, uni uygʻotamiz.
-    {
-        std::lock_guard<std::mutex> lock(d->mu);
-        if (d->stopping) return;
-        d->unloadQueued = true;
-    }
-    d->cv.notify_one();
-}
-
-bool Engine::isLoaded() const { return d->loaded.load(); }
-
-bool Engine::gpuOldinYiqilgan() {
-    const std::wstring b = gpuBelgisi();
-    return !b.empty() && fileExists(b);
-}
-
-void Engine::gpuBelgisiniOchir() {
-    const std::wstring b = gpuBelgisi();
-    if (!b.empty()) DeleteFileW(b.c_str());
-}
-
-std::wstring Engine::backendName() const {
-    std::lock_guard<std::mutex> lock(d->backendMu);
-    return d->backend;
 }
 
 void Engine::shutdown() {
@@ -639,10 +416,8 @@ void Engine::shutdown() {
     d->cv.notify_all();
     if (!d->worker.joinable()) return;
 
-    // Chegaralangan kutish (E4). Ilgari `join()` tugamagan fayl ishini
-    // oxirigacha kutardi: Windows oʻchayotganda jarayon osilib qolar va
-    // tizim uni majburan oʻldirardi. Fayl ishi endi abort orqali tez
-    // toʻxtaydi, diktovka transkripsiyasi (abort'siz) esa bir necha soniya.
+    // Chegaralangan kutish (E4): Windows oʻchayotganda jarayon osilib qolmasin.
+    // Fayl ishi navbatdagi gapdan keyin toʻxtaydi, diktovka — bir soniyacha.
     std::unique_lock<std::mutex> lock(d->mu);
     if (d->cvTugadi.wait_for(lock, std::chrono::seconds(5), [&] { return d->tugadi; })) {
         lock.unlock();

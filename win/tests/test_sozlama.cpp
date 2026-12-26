@@ -32,20 +32,16 @@ void nutqTiliTestlari() {
     tekshir(L"nutq tili: Kotib sozlamasi — oʻzbek", boshlangichNutqTili(true) == NutqTili::Ozbek);
     tekshir(L"nutq tili: Settings standarti — rus", Settings{}.nutqTili == NutqTili::Rus);
 
-    // Modellar: rus va ingliz — bitta Whisper, oʻzbek — rubaiSTT
-    // (macOS'dagi `ModelTanlov.malum(til)`).
-    tekshir(L"model: rus va ingliz bitta", birXilModel(NutqTili::Rus, NutqTili::Ingliz));
-    tekshir(L"model: oʻzbek alohida", !birXilModel(NutqTili::Ozbek, NutqTili::Rus));
-    tekshir(L"model: oʻzbek — rubaiSTT",
-            std::wstring(modelUchun(NutqTili::Ozbek).fayl) == L"ggml-rubaistt.bin" &&
-                modelUchun(NutqTili::Ozbek).hajm == 823369796LL);
-    tekshir(L"model: rus — large-v3-turbo q5_0",
-            std::wstring(modelUchun(NutqTili::Rus).fayl) == L"ggml-large-v3-turbo-q5_0.bin" &&
-                modelUchun(NutqTili::Rus).hajm == 574041195LL);
-    tekshir(L"model: sha256 — 64 belgi",
-            std::string(kOzbekModel.sha256).size() == 64 &&
-                std::string(kWhisperModel.sha256).size() == 64);
-    tekshir(L"model: hajm MB", modelHajmiMb(kWhisperModel) == 547 && modelHajmiMb(kOzbekModel) == 785);
+    // Modellar (macOS'dagi `tests/test_model_tanlov.swift` bilan bir xil).
+    using S = std::wstring;
+    tekshir(L"model: rus va ingliz bitta fayl",
+            S(modelFayli(NutqTili::Rus)) == L"en-ru-uk.tzf" &&
+                S(modelFayli(NutqTili::Ingliz)) == L"en-ru-uk.tzf");
+    tekshir(L"model: oʻzbek alohida", S(modelFayli(NutqTili::Ozbek)) == L"uz.tzf");
+    tekshir(L"model: til kodlari",
+            std::string(modelTilKodi(NutqTili::Rus)) == "ru" &&
+                std::string(modelTilKodi(NutqTili::Ingliz)) == "en" &&
+                std::string(modelTilKodi(NutqTili::Ozbek)) == "uz-Latin-Russian");
 
     // Apostrof uslubi tilga bogʻliq (macOS'dagi `Prefs.apostrof`): oʻzbek
     // meʼyori faqat oʻzbek nutqida, rus/ingliz matnida hamma variant ASCII.
@@ -113,13 +109,13 @@ void sozlamaTestlari() {
     oyna.micDeviceName = L"USB mikrofon";
     oyna.insertMode = InsertMode::Type;
     oyna.autoStart = false;
-    oyna.useGpu = false;
     oyna.oddiyApostrof = true;
     oyna.llmProvayder = "openai";
     oyna.llmBaseURL = L"https://x";
     oyna.llmModel = L"m";
     oyna.diagnostikaTugash = 1791086400;
     oyna.nutqTili = NutqTili::Ingliz;
+    oyna.lugat = L"Улугбек, Voxly";
     oyna.uiTili = UITili::Ingliz;
 
     Settings fayl;  // diskdagi, boshqa modullar yozgan
@@ -131,6 +127,7 @@ void sozlamaTestlari() {
     tekshir(L"sozlama: boʻsh turish vaqti saqlanadi", r.idleUnloadSeconds == 60);
     tekshir(L"sozlama: diagnostika oynadan", r.diagnostikaTugash == 1791086400);
     tekshir(L"sozlama: nutq tili oynadan", r.nutqTili == NutqTili::Ingliz);
+    tekshir(L"sozlama: lugʻat oynadan", r.lugat == L"Улугбек, Voxly");
     tekshir(L"sozlama: interfeys tili oynadan", r.uiTili == UITili::Ingliz);
 
     // Diagnostika muddati (macOS'dagi log siyosati testlari bilan bir xil holatlar).
@@ -145,7 +142,7 @@ void sozlamaTestlari() {
     tekshir(L"sozlama: oyna maydonlari qoʻllanadi",
             r.vkCode == 'K' && r.modifiers == 3 && r.hotkeyLabel == L"K" &&
                 r.micDeviceId == L"{mic}" && r.micDeviceName == L"USB mikrofon" &&
-                r.insertMode == InsertMode::Type && !r.autoStart && !r.useGpu && r.oddiyApostrof &&
+                r.insertMode == InsertMode::Type && !r.autoStart && r.oddiyApostrof &&
                 r.llmProvayder == "openai" && r.llmBaseURL == L"https://x" && r.llmModel == L"m");
 
     nutqTiliTestlari();

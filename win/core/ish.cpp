@@ -1,4 +1,4 @@
-// Bitta faylni matnga oʻgirish ishi: dekodlash → whisper → saqlash.
+// Bitta faylni matnga oʻgirish ishi: dekodlash → transkripsiya → saqlash.
 // Interfeys va izohlar — `ish.h`.
 
 #include "ish.h"
@@ -9,7 +9,6 @@
 #include "samples.h"
 #include "ui_tili.h"
 #include "util.h"
-#include "whisper_bridge.h"
 
 #include <algorithm>
 #include <mutex>
@@ -80,7 +79,7 @@ struct TranskripsiyaIshi::Ichki {
 
     void ishla();
 
-    // Bitta oraliqni oʻqib whisper'ga beradi. Segment vaqtlari `siljish` ga
+    // Bitta oraliqni oʻqib dvigatelga beradi. Segment vaqtlari `siljish` ga
     // suriladi. `ulushBoshi`/`ulushOxiri` — butun bardagi shu boʻlakning
     // ulushi (0…1).
     // `oxirgiMi` false boʻlsa, boʻlak oxiri jimlik nuqtasi boʻyicha
@@ -139,26 +138,18 @@ bool TranskripsiyaIshi::Ichki::bolakniQaytaIshla(double boshi, double oxiri, dou
     // Past signalni koʻtaramiz — diktovka bilan bir xil funksiya.
     const std::vector<float> tayyor = prepareSamples(namunalar);
 
-    struct Kontekst {
-        Ichki* ichki;
-        double ulushBoshi, ulush;
-    } kontekst{this, ulushBoshi, ulush};
-
     // Engine orqali: model kerak boʻlsa yuklanadi va ish diktovka bilan
-    // BITTA navbatda turadi. Toʻgʻridan-toʻgʻri `rubai_transcribe_segments`
-    // chaqirish ikkalasini ham buzardi — whisper konteksti global.
+    // BITTA navbatda turadi (dvigatel holati global).
     std::vector<Segment> yangilar;
     std::wstring xatoMatni;
     const int rc = Engine::instance().transcribeSegments(
         tayyor,
-        [](int foiz, void* ud) {
-            auto* k = static_cast<Kontekst*>(ud);
+        [&](int foiz) {
             // Transkripsiya — ulushning qolgan 90%i.
-            k->ichki->progress(k->ulushBoshi + k->ulush * (0.10 + 0.90 * foiz / 100.0),
-                               tr(L"Распознаю…", L"Transcribing…"));
+            progress(ulushBoshi + ulush * (0.10 + 0.90 * foiz / 100.0),
+                     tr(L"Распознаю…", L"Transcribing…"));
         },
-        &kontekst, [](void* ud) -> bool { return static_cast<Kontekst*>(ud)->ichki->bekor.load(); },
-        &kontekst, yangilar, xatoMatni);
+        [&] { return bekor.load(); }, yangilar, xatoMatni);
 
     if (rc == 2) {
         xato(mediaXatoXabari(MediaXato::BekorQilindi, L""));
@@ -278,7 +269,8 @@ void TranskripsiyaIshi::boshla() {
 
     // Model butun ish davomida RAM'da qulflanadi — boʻlaklar orasidagi
     // dekodlash tanaffuslarida ham. Aks holda idle taymer uni boʻshatib
-    // yuboradi va keyingi boʻlak modelni qaytadan yuklaydi.
+    // yuboradi va keyingi boʻlak modelni qaytadan yuklaydi. Til ham shu yerda
+    // qotadi (`Engine::setBand`).
     Engine::instance().setBand(true);
 
     ichki_->onProgress = onProgress;

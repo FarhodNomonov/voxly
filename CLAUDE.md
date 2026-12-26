@@ -29,16 +29,20 @@ Documentation map:
 
 ## What this is
 
-> **Voxly 1.3 (2026-12-26): macOS moved from whisper.cpp to tinyasr.** Everything below about
-> `whisper_bridge`, `nutq_bolaklari`, model lookup/download and whisper parameters now applies to
-> **Windows only**. On macOS: `src/nutq.swift` (`Nutq`, serial queue) → `src/nutq_bridge.c` (load,
-> dictation, files) → `src/nutq_matn.c` (pure C: JSON → text, Uzbek spelling, personal dictionary;
-> tested in `tests/test_nutq_matn.swift`). Measured constants (padding 300 ms, beam 4, dictionary
-> strength 2.0) carry their numbers in comments — re-measure with `scripts/nutq-sinov.sh` before
-> changing them. Models ship inside the app; pins and the one-line engine patch are in
-> `scripts/bogliqliklar.{env,sh}`. Never run `git ls-tree -l` or `git log -p` inside `tinyasr/`: it
-> is a blob-less clone and would download every model (~850 MB). The project licence is
-> GPL-3.0-or-later; `LICENSE.Kotib-MIT` must stay.
+> **Voxly 1.3 (2026-12-26): both platforms moved from whisper.cpp to tinyasr.** Everything below
+> about `whisper_bridge`, `nutq_bolaklari`, Vulkan/Metal backends, ggml DLLs, model lookup/download
+> and whisper parameters describes 1.2 and is kept as history (the old bridge now lives in
+> `scripts/stt-baho/harness/`). Today: `src/nutq.swift` (macOS, `Nutq`) and `win/core/engine.cpp`
+> (Windows, `Engine`) run one serial queue over the **shared** `src/nutq_bridge.c` (load, dictation,
+> files) → `src/nutq_matn.c` (pure C: JSON → text, Uzbek spelling, personal dictionary; tested in
+> `tests/test_nutq_matn.swift` and `win/tests/test_nutq.cpp`). Measured constants (padding 300 ms,
+> beam 4, dictionary strength 2.0) carry their numbers in comments — re-measure with
+> `scripts/nutq-sinov.sh` before changing them. Models ship with the app: macOS bundle resources,
+> Windows `models\` next to `Voxly.exe` (a single static exe, no DLLs). Pins and the one-line engine
+> patch are in `scripts/bogliqliklar.{env,sh}`. Never run `git ls-tree -l` or `git log -p` inside
+> `tinyasr/`: it is a blob-less clone and would download every model (~850 MB). `win/build.ps1`
+> (MSVC) still targets whisper.cpp and stops with an error. The project licence is GPL-3.0-or-later;
+> `LICENSE.Kotib-MIT` must stay.
 
 **Kotib** — offline Uzbek speech-to-text dictation, two *native* implementations of the
 same product:
@@ -67,7 +71,7 @@ codebase is inconsistent; leave that alone rather than running a mechanical swee
 
 ```bash
 ./setup.sh                     # one-time: deps → whisper.cpp/CTranslate2/SentencePiece → model → app
-./src/build.sh                 # rebuild the app only → ~/Applications/Kotib.app
+./src/build.sh                 # rebuild the app only → ~/Applications/Voxly.app (UNIVERSAL=1 on Intel: + arm64)
 ./src/test.sh                  # pure-logic Swift tests (~1377 checks, seconds) + version check
 ./scripts/versiya-tekshir.sh   # VERSION vs. everything that announces a version (--reliz before a release)
 ./scripts/release.sh           # Developer ID sign + notarize + dist/Kotib-<v>-mac.pkg
@@ -76,13 +80,14 @@ codebase is inconsistent; leave that alone rather than running a mechanical swee
 ### Windows (built on macOS, run on Windows)
 
 ```bash
-./win/build-mac.sh [x64|arm64|hammasi]   # cross-compile; --tez skips libs, --tarjimasiz skips CTranslate2
+./win/build-mac.sh [x64|arm64|hammasi]   # cross-compile (needs the Rust *-pc-windows-gnullvm targets)
+./win/tools/zip-yasa.sh x64              # dist/Voxly-<v>-win-x64-portable.zip — what users get
 ./win/tests/mac/hammasi.sh               # THE command after touching win/ — all macOS-side checks
 ./win/tests/mac/sinov.sh                 # unit tests only (~376 checks, ~1 s) — the writing loop
 ./win/tools/win.sh --joyla               # push the fresh build into the UTM VM over SSH
 ./win/tools/win.sh 'd: & testlar.cmd'    # run a command in the VM
 python3 win/tools/vnc.py surat /tmp/a.png    # VM screenshot
-./win/tools/ornatuvchi-yasa.sh --model <path>  # build the installer inside the VM (iscc is Windows-only)
+./win/tools/ornatuvchi-yasa.sh           # build the installer inside the VM (iscc is Windows-only)
 ```
 
 `hammasi.sh` bundles five checks: the version check, unit tests, whisper-parameter parity
@@ -124,10 +129,9 @@ plus manual testing (see AGENTS.md → *What tests cannot cover*).
 - **Never run an uncapped `cmake --build -j`.** Every build here is `nice -n 10 … -j4` on
   purpose: an uncapped `-j` froze a 16 GB machine for half an hour (CTranslate2 recompiles
   its sources once per CPU ISA, ~1–2 GB per job). Warn before starting heavy builds.
-- **The two platforms share one whisper bridge.** `src/whisper_bridge.{c,h}` and
-  `src/nutq_bolaklari.{c,h}` are compiled by both `src/build.sh` and `win/CMakeLists.txt`
-  (there is no `win/core/` copy any more); Windows-only code sits under `#ifdef _WIN32`
-  and must never set inference parameters — `win/tests/mac/parametr-tekshir.sh` enforces it.
+- **The two platforms share one speech bridge.** `src/nutq_bridge.c` and `src/nutq_matn.c` are
+  compiled by both `src/build.sh` and `win/CMakeLists.txt`; never copy them into `win/core/`.
+  `win/tests/mac/parametr-tekshir.sh` enforces that and compares model names and language codes.
 - **Dev builds are signed with Developer ID, not ad-hoc.** TCC keys an ad-hoc signature to
   the cdhash, so every rebuild silently drops the Accessibility grant.
 - **All user-data paths live in `src/yollar.swift`** (Windows: `core/util.cpp`). Never
@@ -156,13 +160,6 @@ plus manual testing (see AGENTS.md → *What tests cannot cover*).
   both platforms' tests. Add cases there, not in one test file.
 - **CDN objects carry `Cache-Control: immutable`** — never overwrite an existing R2 key;
   Cloudflare would serve the stale copy for a year. New build → new prefix.
-- `rubai_transcribe` mallocs its result (call `rubai_free_str`); `rubai_transcribe_segments`
-  does not — `rubai_segment_text` points into the bridge's own segment store (valid until
-  the next call or `rubai_unload`), must be copied immediately and must **never** be freed.
-- **The bridge chunks audio with Silero VAD (S12)** — `nutq_bolaklari.c` and the
-  «Ovozni boʻlaklash» section of the shared `src/whisper_bridge.c`. The VAD model is pinned in `scripts/bogliqliklar.env` and
-  ships next to the app. Don't "fix" hallucinations with `no_speech_thold`: on this model
-  `no_speech_prob` is ~1e-10 everywhere (measured), see AGENTS.md → S12.
 - Uploading anything over 300 MiB to R2 needs the throwaway-Worker multipart route —
   `wrangler r2 object put` refuses it and the OAuth token has no `r2` scope.
 - `.cmd` files are stored CRLF and `installer/*.iss`/`*.isl` need a UTF-8 BOM

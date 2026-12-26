@@ -1,7 +1,6 @@
 // tinyasr natijasini tayyor matnga aylantirish — sof C, dvigatelsiz va
-// tizim chaqiruvlarisiz. macOS (`src/build.sh`) hozir ishlatadi, Windows
-// tinyasr'ga oʻtganda ham SHU fayl kompilyatsiya qilinadi: qoida bitta joyda
-// turadi, ikki platforma bir xil matn beradi. Testlar: `tests/test_nutq_matn.swift`.
+// tizim chaqiruvlarisiz. macOS va Windows SHU faylni kompilyatsiya qiladi: qoida
+// bitta joyda turadi, ikki platforma bir xil matn beradi. Testlar: `tests/test_nutq_matn.swift`.
 //
 // Hamma satrlar UTF-8. Qaytgan `char *` — malloc, chaqiruvchi `free` qiladi;
 // NULL — xotira yetmadi (yoki kirish NULL).

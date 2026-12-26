@@ -1,8 +1,8 @@
 // tinyasr ustidagi C shim (`nutq_bridge.c`): model yuklash, diktovka va fayl
-// transkripsiyasi. Swift unga `Bridging.h` orqali kiradi. Windows hali
-// whisper.cpp'da (`whisper_bridge.h`) — u ham shu faylga oʻtkaziladi.
+// transkripsiyasi. macOS (`nutq.swift`) va Windows (`win/core/engine.cpp`)
+// uchun umumiy.
 //
-// Ip-xavfsiz EMAS: hamma chaqiruv bitta navbatdan (`nutq.swift`, `q`).
+// Ip-xavfsiz EMAS: hamma chaqiruv bitta navbatdan (`Nutq.q`, `Engine` ishchi oqimi).
 #ifndef NUTQ_BRIDGE_H
 #define NUTQ_BRIDGE_H
 

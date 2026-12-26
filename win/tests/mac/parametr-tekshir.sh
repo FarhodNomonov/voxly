@@ -1,106 +1,54 @@
 #!/usr/bin/env bash
 #
-# whisper inference parametrlari ikkala platformada bir xilmi.
+# Nutq dvigateli ikkala platformada bir xil sozlanganmi.
 #
 #   ./win/tests/mac/parametr-tekshir.sh
 #
-# whisper.cpp ustidagi C shim (`src/whisper_bridge.c`) va ovozni boʻlaklash
-# (`src/nutq_bolaklari.{c,h}`) endi YAGONA fayllar: macOS (`src/build.sh`) ham,
-# Windows (`win/CMakeLists.txt`) ham shularni kompilyatsiya qiladi. Ilgari
-# `win/core/` da nusxa turardi va bu skript ularni solishtirardi. Endi u
-# bir xillik BUZILMASLIGINI tekshiradi:
-#   • `win/core/` da nusxa qayta paydo boʻlmagan, CMake `src/` dagini oladi;
-#   • `#ifdef _WIN32` / `#else` bloklarida whisper (`p.`) yoki VAD (`vp.`)
-#     parametri YOʻQ — platformaga xos joylar faqat fayl ochish va backend;
-#   • ikkala transkripsiya funksiyasi va VAD parametrlari topiladi va bir-biriga
-#     mos (yagona ruxsat etilgan farq — `no_timestamps`);
-#   • `win/core/model_tanlov.h` dagi modellar `scripts/bogliqliklar.env` dagi
-#     pinlarga mos.
-# macOS 1.3 dan tinyasr'da (`src/nutq_bridge.c`) — bu fayllar faqat Windows'niki.
+# Dvigatel ustidagi shim (`src/nutq_bridge.c`) va matn qoidalari
+# (`src/nutq_matn.c`) — YAGONA fayllar: macOS (`src/build.sh`) ham, Windows
+# (`win/CMakeLists.txt`) ham shularni kompilyatsiya qiladi. Skript tekshiradi:
+#   • Windows umumiy fayllarni oladi, `win/core/` da nusxa yoʻq;
+#   • model fayllari va til kodlari `src/model_tanlov.swift` bilan bir xil;
+#   • model fayllari `scripts/bogliqliklar.env` da pinlangan.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-ISH="${TMPDIR:-/tmp}/kotib-parametr"
-mkdir -p "$ISH"
-BRIDGE="$ROOT/src/whisper_bridge.c"
+WINH="$ROOT/win/core/model_tanlov.h"
+MAC="$ROOT/src/model_tanlov.swift"
 
 xato=0
 yaxshi() { echo "✓ $*"; }
 yomon() { echo "✗ $*" >&2; xato=1; }
 
-# 1. Nusxa yoʻq, CMake umumiy faylni oladi.
-for f in whisper_bridge.c whisper_bridge.h nutq_bolaklari.c nutq_bolaklari.h; do
-    if [ -e "$ROOT/win/core/$f" ]; then
-        yomon "win/core/$f qayta paydo boʻldi — umumiy fayl src/$f (nusxa ogʻib ketadi)"
-    fi
-done
-if grep -q 'UMUMIY_SRC}/whisper_bridge.c' "$ROOT/win/CMakeLists.txt" \
-    && grep -q 'UMUMIY_SRC}/nutq_bolaklari.c' "$ROOT/win/CMakeLists.txt"; then
-    yaxshi "Windows build'i umumiy src/whisper_bridge.c va src/nutq_bolaklari.c ni kompilyatsiya qiladi"
-else
-    yomon "win/CMakeLists.txt umumiy src/ fayllarini kompilyatsiya qilmayapti"
-fi
-
-# 2. Platformaga xos bloklarda parametr yoʻq.
-#    `#if…` dan mos `#endif` gacha (ichma-ich bloklarni hisobga olib) chiqaradi.
-platforma_bloklari() {
-    awk '
-        /^[[:space:]]*#[[:space:]]*if/ {
-            chuqur++
-            if ($0 ~ /_WIN32/ && !ichida) { ichida = 1; boshi = chuqur }
-        }
-        ichida { print }
-        /^[[:space:]]*#[[:space:]]*endif/ {
-            if (ichida && chuqur == boshi) ichida = 0
-            chuqur--
-        }
-    ' "$1"
-}
-platforma_bloklari "$BRIDGE" > "$ISH/platforma.txt"
-if grep -nE '^[[:space:]]+v?p\.[a-z_.]+[[:space:]]*=' "$ISH/platforma.txt"; then
-    yomon "#ifdef _WIN32 bloklarida inferens/VAD parametri bor — platformalar boshqa matn beradi"
-else
-    yaxshi "platformaga xos bloklarda inferens/VAD parametri yoʻq ($(wc -l < "$ISH/platforma.txt" | tr -d ' ') qator tekshirildi)"
-fi
-
-# 3. Parametrlar topiladi; ikkala transkripsiya funksiyasi mos.
-ajrat() {
-    local fayl="$1" funksiya="$2"
-    # `grep` hech narsa topmasa 1 qaytaradi va `pipefail` butun skriptni
-    # toʻxtatardi — shuning uchun `|| true`.
-    # BSD sed (macOS) BRE'da `\|` alternatsiyasini tushunmaydi — `-E` kerak.
-    sed -nE "/^[^ ].*[ *]${funksiya}\\(/,/^\\}/p" "$fayl" \
-        | { grep -E '^[[:space:]]+v?p\.' || true; } \
-        | sed -E 's|//.*$||' \
-        | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
-}
-for f in rubai_transcribe rubai_transcribe_segments vad_parametrlari; do
-    ajrat "$BRIDGE" "$f" > "$ISH/$f.txt"
-    if [ -s "$ISH/$f.txt" ]; then
-        yaxshi "$f: $(wc -l < "$ISH/$f.txt" | tr -d ' ') ta parametr"
+for f in nutq_bridge nutq_matn; do
+    if [ -e "$ROOT/win/core/$f.c" ]; then
+        yomon "win/core/$f.c — nusxa; umumiy fayl src/$f.c"
+    elif grep -q "UMUMIY_SRC}/$f.c" "$ROOT/win/CMakeLists.txt" && grep -q "$f" "$ROOT/src/build.sh"; then
+        yaxshi "src/$f.c ikkala build'da"
     else
-        yomon "$f: parametrlar topilmadi (funksiya nomi oʻzgardimi?)"
+        yomon "src/$f.c build'lardan birida yoʻq"
     fi
 done
-# Diktovka va Studiya bir xil model chaqiruvi — farq faqat `no_timestamps`
-# (segment chegaralari) va Studiyaning progress/abort callback'larida.
-filtr() { grep -vE '^p\.(no_timestamps|progress_callback|abort_callback|audio_ctx)' "$1" || true; }
-if diff -u <(filtr "$ISH/rubai_transcribe.txt") <(filtr "$ISH/rubai_transcribe_segments.txt"); then
-    yaxshi "diktovka va Studiya parametrlari bir xil (no_timestamps va callback'lardan tashqari)"
-else
-    yomon "rubai_transcribe va rubai_transcribe_segments parametrlari farq qiladi"
-fi
 
-# 4. Windows modellari katalogi — `scripts/bogliqliklar.env` dagi pinlar bilan
-#    bir xil (macOS endi tinyasr'da, uning modellari ilova ichida).
-WINH="$ROOT/win/core/model_tanlov.h"
-source "$ROOT/scripts/bogliqliklar.env"
-for q in "$RU_MODEL_SHA256" "$MODEL_SHA256" "$RU_MODEL_URL" "$MODEL_CDN_URL"; do
-    if grep -qF "$q" "$WINH"; then
-        yaxshi "win/core/model_tanlov.h: $q"
+# Qoʻshtirnoq ichidagi model fayllari va til kodlari — ikkala faylda bir xil.
+ajrat() { { grep -vE '^[[:space:]]*(//|#)' "$1" || true; } | grep -oE '"[^"]+"' | grep -E "$2" | sort -u; }
+for naqsh in '\.(tzf|onnx)"' '^"(ru|en|uz-[A-Za-z-]+)"$'; do
+    w="$(ajrat "$WINH" "$naqsh" || true)"
+    m="$(ajrat "$MAC" "$naqsh" || true)"
+    if [ -n "$w" ] && [ "$w" = "$m" ]; then
+        yaxshi "bir xil: $(echo "$w" | tr '\n' ' ')"
     else
-        yomon "$q win/core/model_tanlov.h da yoʻq"
+        yomon "farq: Windows [$(echo "$w" | tr '\n' ' ')] macOS [$(echo "$m" | tr '\n' ' ')]"
     fi
 done
+
+while read -r f; do
+    f="${f//\"/}"
+    if grep -qF "$f" "$ROOT/scripts/bogliqliklar.env" "$ROOT/scripts/bogliqliklar.sh"; then
+        yaxshi "$f pinlangan"
+    else
+        yomon "$f scripts/bogliqliklar.* da yoʻq"
+    fi
+done < <(ajrat "$WINH" '\.(tzf|onnx)"')
 
 exit "$xato"

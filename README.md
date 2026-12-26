@@ -1,16 +1,16 @@
 # Voxly
 
-**Offline dictation for macOS.** Press a hotkey in any app, speak, and the text
+**Offline dictation for macOS and Windows.** Press a hotkey in any app, speak, and the text
 appears where your cursor is: Telegram, a browser, Notes, a code editor. Speech
-is recognized on your Mac. No audio leaves the computer and no internet is needed.
+is recognized on your computer. No audio leaves the computer and no internet is needed.
 
 [Русский ↓](#voxly--по-русски)
 
 | | |
 |---|---|
-| Platform | macOS 13 Ventura or newer, Apple Silicon and Intel |
+| Platform | macOS 13 Ventura or newer (Apple Silicon and Intel), Windows 10 1809+ / 11 ([details](win/README.md)) |
 | Languages | Russian (Cyrillic), English, Uzbek |
-| Default hotkey | **⌃⌥D**: press to start, press again to stop |
+| Default hotkey | **⌃⌥D** (Windows: **Ctrl+Alt+D**): press to start, press again to stop |
 | Interface | Russian / English (Settings → Interface language) |
 | Model | [tinyasr](https://github.com/dkaraush/tinyasr), inside the app (80 MB in total, nothing to download) |
 
@@ -121,6 +121,8 @@ sudo ./scripts/uninstall.sh               # app, settings, permissions, old Whis
 ./scripts/mahalliy-yigish.sh       # the same, with the stable local signature
 ./src/test.sh                      # pure-logic Swift tests (seconds) + version check
 ./scripts/nutq-sinov.sh ru "" matn a.wav   # the speech core on WAV files, without the app
+./scripts/mac-zip.sh               # dist/Voxly-<version>-mac-universal.zip (Intel + Apple Silicon)
+./win/build-mac.sh && ./win/tools/zip-yasa.sh x64   # the Windows archive
 ```
 
 | Path | What it holds |
@@ -132,7 +134,7 @@ sudo ./scripts/uninstall.sh               # app, settings, permissions, old Whis
 | `tests/` | Tests, registered in `tests/test_ruyxat.swift` |
 | `scripts/` | Build, signing, uninstall and license scripts |
 | `scripts/bogliqliklar.env` | Pinned versions of tinyasr, its models and the Windows dependencies |
-| `win/` | The Windows version, still on whisper.cpp (`src/whisper_bridge.c`) |
+| `win/` | The Windows version: C++20/Win32 on the same engine and C bridge |
 
 Code comments and logs are in Uzbek, inherited from the original project.
 `AGENTS.md` has the detailed engineering notes.
@@ -147,7 +149,7 @@ Code comments and logs are in Uzbek, inherited from the original project.
 - [ ] Developer ID signing and notarization
 - [ ] Subscription and licensing
 - [ ] Measurements on Apple Silicon
-- [ ] The same engine in the Windows version
+- [x] The same engine and the names list in the Windows version
 
 ## License and credits
 
@@ -169,9 +171,10 @@ The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 # Voxly — по-русски
 
-**Офлайн-диктовка для macOS.** Нажимаете клавишу в любом приложении, говорите,
-и текст появляется там, где стоит курсор. Распознавание идёт на вашем Mac: звук
-никуда не отправляется, интернет не нужен.
+**Офлайн-диктовка для macOS и Windows.** Нажимаете клавишу в любом приложении, говорите,
+и текст появляется там, где стоит курсор. Распознавание идёт на вашем компьютере:
+звук никуда не отправляется, интернет не нужен. Про Windows-версию —
+[win/README.md](win/README.md).
 
 ## Что умеет
 

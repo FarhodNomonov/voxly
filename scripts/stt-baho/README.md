@@ -1,5 +1,9 @@
 # stt-baho — nutq modelini oʻlchash
 
+> 1.3 dan ilova tinyasr bilan ishlaydi (`scripts/nutq-sinov.sh`). Bu papka —
+> whisper modellarini taqqoslash uchun qoldirilgan; `whisper_bridge.*` va
+> `nutq_bolaklari.*` ilovadan shu yerga koʻchgan.
+
 Model variantlarini (f16, q8_0, q5_*, q4_*) **ilovaning oʻz kod yoʻli** bilan bir
 xil audio ustida solishtiradi va WER/CER, tezlik, xotira hisobotini beradi.
 Birinchi ishlatilishi va natijalari: `docs/olchovlar/2026-10-07-model-kvantlash.md`.
@@ -14,7 +18,7 @@ GPU=0 VARIANTLAR="q8_0 q5_k" TAKROR=0 ./scripts/stt-baho/run.sh <papka> nom   # 
 - **Audio papka:** `.ogg .opus .m4a .mp3 .wav .mp4 …`; ichki papka — hisobotdagi guruh.
   Fayl yonidagi `<nom>.ref.txt` (odam yozgan toʻgʻri matn) haqiqiy WER va q8_0 ga
   nisbatan juftlangan bootstrap (95 % CI) beradi; boʻlmasa etalon — f16.
-- **Ilova bilan bir xil:** `harness/` `src/whisper_bridge.c` (uz, beam 5,
+- **Ilova bilan bir xil:** `harness/` 1.2 dagi `whisper_bridge.c` (uz, beam 5,
   no_speech 0,25, flash attention, `temperature_inc` 0,2) va `nutq_bolaklari.c`
   (Silero VAD bilan boʻlaklash, S12 — `VAD=0` bilan oʻchiriladi), `media_decode.swift` (AVFoundation),
   `audio_util.swift` (`kuchaytir`) va `text_format.swift` ni toʻgʻridan-toʻgʻri

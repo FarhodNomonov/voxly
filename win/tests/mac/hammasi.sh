@@ -19,7 +19,7 @@ bolim "Versiya (VERSION hamma joyda mosmi)"
 bolim "Birlik testlari"
 "$ROOT/win/tests/mac/sinov.sh" || xato=1
 
-bolim "whisper va VAD parametrlari, ovozni boʻlaklash"
+bolim "Nutq dvigateli: umumiy fayllar va modellar"
 "$ROOT/win/tests/mac/parametr-tekshir.sh" || xato=1
 
 bolim "Matn formatlash — korpus"

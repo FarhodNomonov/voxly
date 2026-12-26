@@ -4,7 +4,7 @@
 # Nutq dvigateli — tinyasr (Rust, statik): manbasi va modellarini shu skript
 # pinlangan commit'dan oʻzi oladi (scripts/bogliqliklar.env). Kerak: Xcode CLT, Rust.
 #   Apple Silicon: arm64; `rustup target add x86_64-apple-darwin` boʻlsa — universal.
-#   Intel:         x86_64.
+#   Intel:         x86_64; tarqatish uchun `UNIVERSAL=1` — ikkalasi.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SRC/.." && pwd)"
@@ -22,10 +22,12 @@ tinyasr_tayyorla "$TA"
 tinyasr_modellari "$MODELLAR"
 APP="${APP_OUT:-$HOME/Applications/$NOM.app}"
 
-# Qaysi arxitekturalar: Intel mashinada — faqat x86_64; Apple Silicon'da —
+# Qaysi arxitekturalar: Intel mashinada — x86_64 (UNIVERSAL=1 — arm64 ham, u
+# `rustup target add aarch64-apple-darwin` talab qiladi); Apple Silicon'da —
 # arm64, Rust'ning x86_64 kutubxonasi oʻrnatilgan boʻlsa universal.
 if [ "$(uname -m)" = "x86_64" ]; then
     ARCHS=("x86_64")
+    if [ "${UNIVERSAL:-0}" = 1 ]; then ARCHS+=("arm64"); fi
 else
     ARCHS=("arm64")
     if [ -d "$(PATH="$HOME/.cargo/bin:$PATH" rustc --print sysroot)/lib/rustlib/x86_64-apple-darwin" ]; then

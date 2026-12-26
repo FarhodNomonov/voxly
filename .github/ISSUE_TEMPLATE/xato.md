@@ -15,7 +15,7 @@ labels: xato
 **Muhit**
 - Platforma: macOS / Windows (versiyasi: )
 - Kotib versiyasi: <!-- logdagi «ishga tushdi: Kotib 1.x.x …» qatorida bor -->
-- Kompyuter: <!-- masalan: MacBook Air M2, yoki Windows 11 + Intel i5, GPU bormi -->
+- Kompyuter: <!-- masalan: MacBook Air M2, yoki Windows 11 + Intel i5 -->
 
 **Log**
 <!--

@@ -4,27 +4,25 @@
 ; nom va papkalar: ikkala ilova bir kompyuterda yonma-yon tura oladi va
 ; Voxly oʻrnatuvchisi Kotib'ga TEGMAYDI.
 ;
-; Natija — `Voxly-<v>-win-setup.exe` (kichik, modelsiz). Nutq modeli oʻrnatuvchida
-; YOʻQ va oʻrnatuvchi uni yuklamaydi ham: model nutq tiliga bogʻliq
-; (rus/ingliz — Whisper large-v3-turbo ~550 MB, oʻzbek — rubaiSTT ~785 MB),
-; til esa ilova ichida tanlanadi. Ilova birinchi ishga tushganda kerakli
-; modelni oʻzi yuklaydi (`win/core/model_yuklovchi.cpp`, `model_tanlov.h`).
+; Natija — `Voxly-<v>-win-setup.exe` (~90 MB). Nutq modellari (rus+ingliz va
+; oʻzbek, 76 MB) ICHIDA: ilova birinchi ishga tushganda hech narsa yuklamaydi.
 ;
-; Avto-yangilanish YOʻQ (Voxly tarmoqqa faqat model yuklash va foydalanuvchining
-; oʻz AI kaliti bilan chiqadi): yangi versiya shunchaki ustidan oʻrnatiladi.
+; Avto-yangilanish YOʻQ (Voxly tarmoqqa faqat foydalanuvchining oʻz AI kaliti
+; bilan chiqadi): yangi versiya shunchaki ustidan oʻrnatiladi.
 ;
 ; x64 va ARM64 binarlari ikkalasi ham ichida (`Check: IsArm64`).
 ;
 ; PER-USER: administrator huquqi soʻralmaydi, ilova
-; `%LOCALAPPDATA%\Programs\Voxly` ga tushadi; ilova yuklagan nutq modellari —
-; `%LOCALAPPDATA%\Voxly\models` da (uninstall ularni soʻrab oʻchiradi).
+; `%LOCALAPPDATA%\Programs\Voxly` ga tushadi. `%LOCALAPPDATA%\Voxly\models` da
+; 1.2 gacha yuklangan Whisper modellari qolgan boʻlishi mumkin — ular endi
+; ishlatilmaydi, uninstall ularni soʻrab oʻchiradi.
 ;
 ; Build: `win/tools/ornatuvchi-yasa.sh` (iscc faqat Windows'da — VM ichida).
 
 #define AppName        "Voxly"
 ; Versiya bu yerda YOZILMAYDI — yagona manba repo ildizidagi `VERSION`.
 ; Uni yigʻuvchi skript beradi: `iscc /DAppVersion=<versiya> …`
-; (`win/tools/ornatuvchi-yasa.sh`, `win/build.ps1`). Busiz yigʻilsa oʻrnatuvchi
+; (`win/tools/ornatuvchi-yasa.sh`). Busiz yigʻilsa oʻrnatuvchi
 ; notoʻgʻri versiya bilan chiqardi — shuning uchun toʻxtatamiz.
 #ifndef AppVersion
   #error AppVersion berilmagan: iscc /DAppVersion=<VERSION faylidagi qiymat> (win/tools/ornatuvchi-yasa.sh shuni qiladi)
@@ -41,6 +39,9 @@
 #endif
 #ifndef SrcArm64
   #define SrcArm64 "..\build-arm64"
+#endif
+#ifndef SrcModels
+  #define SrcModels "..\build-x64\models"
 #endif
 
 [Setup]
@@ -98,14 +99,14 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
 ru.ExtraTasks=Дополнительно:
-ru.UninstallModelsSavol=Сохранить модели распознавания речи?
-ru.UninstallModels=Скачанные Voxly модели занимают от 550 МБ до 1,4 ГБ. Если сохранить, при повторной установке Voxly их не придётся скачивать заново.
+ru.UninstallModelsSavol=Сохранить модели от старой версии?
+ru.UninstallModels=Voxly 1.2 скачивал модели Whisper, они занимают от 550 МБ до 1,4 ГБ. Voxly 1.3 ими не пользуется, их можно удалить.
 ru.UninstallModelsHa=Да, сохранить
 ru.UninstallModelsYoq=Нет, удалить
 
 en.ExtraTasks=Additional:
-en.UninstallModelsSavol=Keep the speech models?
-en.UninstallModels=The speech models Voxly downloaded take 550 MB – 1.4 GB. If you keep them, reinstalling Voxly will not need to download them again.
+en.UninstallModelsSavol=Keep the models from the old version?
+en.UninstallModels=Voxly 1.2 downloaded Whisper models that take 550 MB – 1.4 GB. Voxly 1.3 does not use them, so they can be deleted.
 en.UninstallModelsHa=Yes, keep them
 en.UninstallModelsYoq=No, delete them
 
@@ -122,20 +123,17 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; toʻplam ham ichkariga solinadi va oʻrnatish paytida MOSI tanlanadi.
 ;
 ; Manba papkalari TAYYORLANGAN boʻladi (`win/tools/ornatuvchi-yasa.sh`):
-; ular ichida faqat tarqatiladigan fayllar turadi — `Voxly.exe`, DLL'lar,
-; VAD modeli va `Litsenziyalar.txt`.
+; ular ichida faqat tarqatiladigan fayllar turadi — `Voxly.exe` va
+; `Litsenziyalar.txt`. Modellar ikkalasiga umumiy.
 Source: "{#SrcX64}\*";   DestDir: "{app}"; Flags: ignoreversion; Check: not IsArm64
 Source: "{#SrcArm64}\*"; DestDir: "{app}"; Flags: ignoreversion; Check: IsArm64
 
-; MIT litsenziyasi — Kotib muallifi (Muhammad Mirqobilov) mualliflik huquqi
-; bilan. Litsenziya talabi: har nusxada turishi shart.
-Source: "..\..\LICENSE";                   DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#SrcModels}\*"; DestDir: "{app}\models"; Flags: ignoreversion
 
-; Nutq modeli bu yerda YOʻQ — ilova uni tanlangan til uchun oʻzi yuklaydi.
-; Kotib'dan oʻtayotgan foydalanuvchining modeli (`%LOCALAPPDATA%\Kotib\models`)
-; ham bu yerda koʻchirilmaydi: ilova birinchi ishga tushganda Kotib papkasini
-; butunligicha oʻzi koʻchirib oladi (`win/core/util.cpp`) va oʻzbek modeli
-; qayta yuklanmaydi.
+; Voxly — GPL-3.0; asosidagi Kotib (Muhammad Mirqobilov) — MIT. Ikkala matn ham
+; har nusxada turishi shart.
+Source: "..\..\LICENSE";           DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\LICENSE.Kotib-MIT"; DestDir: "{app}"; DestName: "LICENSE.Kotib-MIT.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}";                        Filename: "{app}\{#AppExe}"
@@ -226,7 +224,7 @@ function InitializeUninstall(): Boolean;
 begin
   Result := True;
   ModellarniOchir := False;
-  // Ochiq Voxly .exe va DLL'larni qulflaydi — fayllar qolib ketmasin.
+  // Ochiq Voxly .exe va modellarni qulflaydi — fayllar qolib ketmasin.
   VoxlyniYop();
 end;
 
@@ -254,7 +252,8 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    ModellarniOchir := ModellarniOchirishniSora();
+    if DirExists(ExpandConstant('{localappdata}\{#AppName}\models')) then
+      ModellarniOchir := ModellarniOchirishniSora();
     // Avtostart yozuvi shu nusxaga koʻrsatsa — oʻchiriladi. Boshqa
     // (tirik) nusxaga koʻrsatsa — tegmaymiz.
     RunKalit := 'Software\Microsoft\Windows\CurrentVersion\Run';
