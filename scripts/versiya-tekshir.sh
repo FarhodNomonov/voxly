@@ -134,7 +134,7 @@ for juft in "${elonlar[@]}"; do
     [ -n "$juft" ] || continue
     joy="${juft%:*}"
     v="${juft##*:}"
-    if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+    if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' <<<"$v"; then
         xato "$joy: «$v» versiyaga oʻxshamaydi"
         continue
     fi

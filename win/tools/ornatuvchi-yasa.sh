@@ -42,11 +42,11 @@ kochir() {   # kochir <mahalliy...> <mehmon papkasi>
 }
 
 # --- Inno Setup bormi
-if ! "$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)" | grep -q BOR; then
+if ! grep -q BOR <<<"$("$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)")"; then
     qadam "Inno Setup oʻrnatilmoqda (bir martalik)"
     "$WIN" "cd /d C:\\Users\\kotib & curl -L -o is.exe $INNO_URL"
     "$WIN" 'cd /d C:\Users\kotib & is.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
-    "$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)" | grep -q BOR \
+    grep -q BOR <<<"$("$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)")" \
         || { echo "Inno Setup oʻrnatilmadi" >&2; exit 1; }
 fi
 

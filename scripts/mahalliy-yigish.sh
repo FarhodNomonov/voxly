@@ -43,7 +43,7 @@ fi
 
 # Qayta yuklashdan keyin keychain qulflangan boʻladi; qidiruv roʻyxatida ham boʻlsin.
 security unlock-keychain -p "$(cat "$D/parol")" "$KC"
-if ! security list-keychains -d user | grep -q "kotib-imzo"; then
+if ! grep -q "kotib-imzo" <<<"$(security list-keychains -d user)"; then
     # shellcheck disable=SC2046  # roʻyxat ataylab soʻzlarga boʻlinadi
     security list-keychains -d user -s $(security list-keychains -d user | tr -d '"') "$KC"
 fi

@@ -36,7 +36,7 @@ PUB="$ROOT/scripts/yangilanish-kaliti.pub"
 ochiq_kalit() {
     local k
     k="$("$GK" --account "$1" -p 2>/dev/null | tr -d '[:space:]' || true)"
-    if printf '%s' "$k" | grep -Eq '^[A-Za-z0-9+/]{43}=$'; then printf '%s' "$k"; fi
+    if grep -Eq '^[A-Za-z0-9+/]{43}=$' <<<"$k"; then printf '%s' "$k"; fi
 }
 
 case "${1:-}" in

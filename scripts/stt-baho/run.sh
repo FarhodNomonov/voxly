@@ -59,7 +59,7 @@ while IFS= read -r -d '' f; do
     rel="${f#"$AUDIO"/}"
     guruh="$(dirname "$rel")"; [ "$guruh" = "." ] && guruh="-"
     b="$(basename "$f")"; b="${b%.*}"
-    if cut -f1 "$NAT/fayllar.tsv" | grep -qxF "$b"; then
+    if grep -qxF "$b" <<<"$(cut -f1 "$NAT/fayllar.tsv")"; then
         echo "XATO: bir xil nomli ikki fayl: $b" >&2; exit 1
     fi
     printf '%s\t%s\t%s\n' "$b" "$guruh" "$f" >> "$NAT/fayllar.tsv"
