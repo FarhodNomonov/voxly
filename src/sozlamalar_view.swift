@@ -185,8 +185,10 @@ final class SozlamalarVC: NSViewController {
                 NSWorkspace.shared.open(url)
             }
         }
-        let asl = U.yozuv(tr("Основано на Kotib (Muhammad Mirqobilov, MIT)",
-                             "Based on Kotib by Muhammad Mirqobilov (MIT)"), 11, .regular, U.matn2)
+        let asl = U.yozuv(
+            tr(
+                "Основано на Kotib (Muhammad Mirqobilov, MIT)",
+                "Based on Kotib by Muhammad Mirqobilov (MIT)"), 11, .regular, U.matn2)
         let s = NSStackView(views: [muallif, asl])
         s.orientation = .vertical
         s.alignment = .leading
@@ -253,7 +255,8 @@ final class SozlamalarVC: NSViewController {
         hotkeyChip.stringValue = recording ? tr("Нажмите…", "Press keys…") : joriyHotkey.displayString
         hotkeyTugma.matnniAlmashtir(recording ? tr("Отмена", "Cancel") : tr("Изменить", "Change"))
         hotkeyIzoh.isHidden = !recording
-        hotkeyIzoh.stringValue = tr("⌃, ⌥ или ⌘ (можно с ⇧) + клавиша. Отмена: ⎋", "⌃, ⌥ or ⌘ (⇧ optional) + a key. Cancel: ⎋")
+        hotkeyIzoh.stringValue = tr(
+            "⌃, ⌥ или ⌘ (можно с ⇧) + клавиша. Отмена: ⎋", "⌃, ⌥ or ⌘ (⇧ optional) + a key. Cancel: ⎋")
         hotkeyIzoh.textColor = U.matn2
     }
 
@@ -276,7 +279,9 @@ final class SozlamalarVC: NSViewController {
             // Modifikatorsiz tugma global qotib qoladi, yolgʻiz ⇧ esa bosh
             // harflarni yeb qoʻyadi — ikkalasiga ham ruxsat yoʻq (F5).
             guard yangi.modifikatorYetarli else {
-                self.hotkeyIzoh.stringValue = tr("Нужна хотя бы одна из ⌃, ⌥ или ⌘ — одной ⇧ мало.", "Use at least one of ⌃, ⌥ or ⌘ — ⇧ alone is not enough.")
+                self.hotkeyIzoh.stringValue = tr(
+                    "Нужна хотя бы одна из ⌃, ⌥ или ⌘ — одной ⇧ мало.",
+                    "Use at least one of ⌃, ⌥ or ⌘ — ⇧ alone is not enough.")
                 self.hotkeyIzoh.textColor = U.qizil
                 return nil
             }
@@ -291,7 +296,10 @@ final class SozlamalarVC: NSViewController {
                 self.hotkeyniYangila()
                 self.hotkeyIzoh.isHidden = false
                 self.hotkeyIzoh.stringValue =
-                    tr("\(yangi.displayString) не удалось назначить — возможно, её занимает другое приложение. Работает прежняя клавиша.", "Couldn't register \(yangi.displayString) — another app may be using it. The previous shortcut still works.")
+                    tr(
+                        "\(yangi.displayString) не удалось назначить — возможно, её занимает другое приложение. Работает прежняя клавиша.",
+                        "Couldn't register \(yangi.displayString) — another app may be using it. The previous shortcut still works."
+                    )
                 self.hotkeyIzoh.textColor = U.qizil
                 RubaiLog.write("sozlamalar: tugma \(yangi.displayString) roʻyxatdan oʻtmadi")
             }
@@ -346,8 +354,9 @@ final class SozlamalarVC: NSViewController {
         lugatMaydon.cell?.isScrollable = true
 
         let izoh = U.yozuv(
-            tr("Через запятую. Voxly будет узнавать их в речи и писать именно так.",
-               "Comma-separated. Voxly will listen for them and spell them exactly like this."), 13, .regular, U.matn2)
+            tr(
+                "Через запятую. Voxly будет узнавать их в речи и писать именно так.",
+                "Comma-separated. Voxly will listen for them and spell them exactly like this."), 13, .regular, U.matn2)
         izoh.lineBreakMode = .byWordWrapping
         izoh.maximumNumberOfLines = 2
         izoh.preferredMaxLayoutWidth = 512
@@ -414,7 +423,9 @@ final class SozlamalarVC: NSViewController {
     private func tilIzohiniYangila() {
         tilIzoh.stringValue =
             Prefs.nutqTili == .ozbek
-            ? tr("Русские слова внутри узбекской речи пишутся кириллицей.", "Russian words inside Uzbek speech are written in Cyrillic.")
+            ? tr(
+                "Русские слова внутри узбекской речи пишутся кириллицей.",
+                "Russian words inside Uzbek speech are written in Cyrillic.")
             : tr("Всё будет записываться на этом языке.", "Everything will be transcribed in this language.")
     }
 
@@ -489,7 +500,9 @@ final class SozlamalarVC: NSViewController {
                 matn = tr("Системный: \(def.name)", "System default: \(def.name)") + (w.isEmpty ? "" : "\n\(w)")
                 ogohmi = !w.isEmpty
             } else {
-                matn = tr("Микрофон не найден. Проверьте, что он подключён.", "No microphone found. Check that it's connected.")
+                matn = tr(
+                    "Микрофон не найден. Проверьте, что он подключён.",
+                    "No microphone found. Check that it's connected.")
                 ogohmi = true
             }
         } else {
@@ -521,7 +534,9 @@ final class SozlamalarVC: NSViewController {
             avtoSwitch.state = LoginItem.isEnabled ? .on : .off
             ogohlantir(
                 tr("Не удалось включить автозапуск", "Couldn't enable open at login"),
-                tr("macOS отклонила запрос. Включите вручную: Системные настройки → Основные → Объекты входа.", "macOS declined the request. Turn it on in System Settings → General → Login Items."))
+                tr(
+                    "macOS отклонила запрос. Включите вручную: Системные настройки → Основные → Объекты входа.",
+                    "macOS declined the request. Turn it on in System Settings → General → Login Items."))
         }
     }
 
@@ -547,7 +562,8 @@ final class SozlamalarVC: NSViewController {
         mikQator.spacing = 10
 
         axBelgi = U.yozuv("○", 17, .regular, U.matn4)
-        let axYozuv = U.yozuv(tr("Доступ к вводу текста (Универсальный доступ)", "Text input access (Accessibility)"), 16)
+        let axYozuv = U.yozuv(
+            tr("Доступ к вводу текста (Универсальный доступ)", "Text input access (Accessibility)"), 16)
         axTugma =
             U.ikkilamchiTugma(
                 tr("Разрешить", "Allow"), target: self, action: #selector(axniOch),
@@ -579,7 +595,9 @@ final class SozlamalarVC: NSViewController {
         let axOK = AXIsProcessTrusted()
         mikBelgi.stringValue = mikOK ? "✓" : "○"
         mikBelgi.textColor = mikOK ? U.yashil : U.matn4
-        mikYozuv.stringValue = mikOK ? tr("Доступ к микрофону есть", "Microphone access granted") : tr("Доступ к микрофону", "Microphone access")
+        mikYozuv.stringValue =
+            mikOK
+            ? tr("Доступ к микрофону есть", "Microphone access granted") : tr("Доступ к микрофону", "Microphone access")
         axBelgi.stringValue = axOK ? "✓" : "○"
         axBelgi.textColor = axOK ? U.yashil : U.matn4
         axTugma.isHidden = axOK
@@ -595,7 +613,6 @@ final class SozlamalarVC: NSViewController {
     }
 
     // MARK: Xizmat amallari
-
 
     @objc func logniOch() {
         let path = Yollar.log.path
@@ -627,9 +644,15 @@ final class SozlamalarVC: NSViewController {
         let a = NSAlert()
         a.messageText = tr("Удалить Voxly", "Uninstall Voxly")
         a.informativeText =
-            tr("Будут удалены приложение, настройки, разрешения и модели. История диктовок и ", "This removes the app, settings, permissions and models. Dictation history and ")
-            + tr("документы тоже удалятся.\n\nНужен пароль администратора, ", "documents are removed too.\n\nIt needs an administrator password, ")
-            + tr("поэтому команда выполняется в Терминале. Она будет скопирована:\n\n\(buyruq)", "so you run it in Terminal. This command will be copied:\n\n\(buyruq)")
+            tr(
+                "Будут удалены приложение, настройки, разрешения и модели. История диктовок и ",
+                "This removes the app, settings, permissions and models. Dictation history and ")
+            + tr(
+                "документы тоже удалятся.\n\nНужен пароль администратора, ",
+                "documents are removed too.\n\nIt needs an administrator password, ")
+            + tr(
+                "поэтому команда выполняется в Терминале. Она будет скопирована:\n\n\(buyruq)",
+                "so you run it in Terminal. This command will be copied:\n\n\(buyruq)")
         a.addButton(withTitle: tr("Скопировать команду", "Copy command"))
         a.addButton(withTitle: tr("Отмена", "Cancel"))
         guard a.runModal() == .alertFirstButtonReturn else { return }

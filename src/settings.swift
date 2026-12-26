@@ -10,8 +10,12 @@ enum InsertMode: Int, CaseIterable {
 
     var label: String {
         switch self {
-        case .fast: return tr("Быстро (вставка через буфер обмена) — рекомендуется", "Fast (paste via clipboard) — recommended")
-        case .slow: return tr("Медленно (ввод по символу) — если вставка не работает", "Slow (type character by character) — if pasting fails")
+        case .fast:
+            return tr("Быстро (вставка через буфер обмена) — рекомендуется", "Fast (paste via clipboard) — recommended")
+        case .slow:
+            return tr(
+                "Медленно (ввод по символу) — если вставка не работает",
+                "Slow (type character by character) — if pasting fails")
         }
     }
 }

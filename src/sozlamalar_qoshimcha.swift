@@ -34,7 +34,8 @@ extension SozlamalarVC {
         apostrofSwitch = NSSwitch()
         apostrofSwitch.target = self
         apostrofSwitch.action = #selector(apostrofOzgardi)
-        let apostrofQator = teng(U.yozuv(tr("Простой апостроф (') в узбекском", "Plain apostrophe (') for Uzbek"), 16), apostrofSwitch)
+        let apostrofQator = teng(
+            U.yozuv(tr("Простой апостроф (') в узбекском", "Plain apostrophe (') for Uzbek"), 16), apostrofSwitch)
 
         // — Diagnostika rejimi (barqarorlik spec'i, G1). Standart holatda logga
         // transkript MATNI yozilmaydi; muammoni tekshirish uchun 24 soatga
@@ -43,9 +44,14 @@ extension SozlamalarVC {
         diagnostikaSwitch.target = self
         diagnostikaSwitch.action = #selector(diagnostikaOzgardi)
         diagnostikaSwitch.toolTip =
-            tr("Если включить, 24 часа текст диктовок будет попадать в лог — ", "When on, dictated text is written to the log for 24 hours — ")
-            + tr("для поиска проблем. Потом выключится сам. Обычно текста в логе нет.", "to help diagnose problems. It then turns itself off. Normally the log has no text.")
-        let diagnostikaQator = teng(U.yozuv(tr("Режим диагностики (24 часа)", "Diagnostic mode (24 hours)"), 16), diagnostikaSwitch)
+            tr(
+                "Если включить, 24 часа текст диктовок будет попадать в лог — ",
+                "When on, dictated text is written to the log for 24 hours — ")
+            + tr(
+                "для поиска проблем. Потом выключится сам. Обычно текста в логе нет.",
+                "to help diagnose problems. It then turns itself off. Normally the log has no text.")
+        let diagnostikaQator = teng(
+            U.yozuv(tr("Режим диагностики (24 часа)", "Diagnostic mode (24 hours)"), 16), diagnostikaSwitch)
 
         // — Anonim statistika (oshkoralik yozuvi)
         //
@@ -56,8 +62,12 @@ extension SozlamalarVC {
         let statistikaSarlavha = U.yozuv(tr("Конфиденциальность", "Privacy"), 16)
 
         let statistikaIzoh = U.yozuv(
-            tr("Распознавание речи работает полностью на вашем Mac, без интернета. ", "Speech recognition runs entirely on your Mac, offline. ")
-                + tr("Голос, текст и статистика никуда не отправляются. ", "Your voice, text and usage data are never sent anywhere. ")
+            tr(
+                "Распознавание речи работает полностью на вашем Mac, без интернета. ",
+                "Speech recognition runs entirely on your Mac, offline. ")
+                + tr(
+                    "Голос, текст и статистика никуда не отправляются. ",
+                    "Your voice, text and usage data are never sent anywhere. ")
                 + tr("Интернет нужен только для ИИ-функций, ", "The internet is only used for AI features, ")
                 + tr("если вы сами добавите ключ.", "if you add your own key."),
             14, .regular, U.matn2)
@@ -73,8 +83,11 @@ extension SozlamalarVC {
         // — Sunʼiy intellekt
         let aiSarlavha = U.yozuv(tr("Искусственный интеллект (по желанию)", "AI (optional)"), 16)
         let aiIzoh = U.yozuv(
-            tr("С вашим ключом API появятся чистка текста и краткое изложение. ", "Add your API key to get text cleanup and summaries. ")
-                + tr("Без него приложение тоже полностью работает.", "The app works fully without it."), 14, .regular, U.matn2)
+            tr(
+                "С вашим ключом API появятся чистка текста и краткое изложение. ",
+                "Add your API key to get text cleanup and summaries. ")
+                + tr("Без него приложение тоже полностью работает.", "The app works fully without it."), 14, .regular,
+            U.matn2)
         aiIzoh.lineBreakMode = .byWordWrapping
         aiIzoh.maximumNumberOfLines = 3
         aiIzoh.preferredMaxLayoutWidth = 512

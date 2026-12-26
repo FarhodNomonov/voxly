@@ -96,8 +96,8 @@ void ModelYuklovchi::Ichki::ishla() {
 
     const std::wstring qism = yol + L".part";
     const YuklashNatijasi n = faylYukla(
-        m.url, qism, m.hajm,
-        [this](long long a, long long b) { jarayon(a, b); }, [this] { return bekor.load(); });
+        m.url, qism, m.hajm, [this](long long a, long long b) { jarayon(a, b); },
+        [this] { return bekor.load(); });
 
     if (!n.ok) {
         // Yarim fayl ATAYLAB oʻchirilmaydi — keyingi urinishda davom etadi.

@@ -25,7 +25,8 @@ extension MediaXato {
         case .bosh:
             return tr("Файл пустой.", "The file is empty.")
         case .oqishXatosi:
-            return tr("Не удалось прочитать файл — возможно, он повреждён.", "Couldn't read the file — it may be corrupted.")
+            return tr(
+                "Не удалось прочитать файл — возможно, он повреждён.", "Couldn't read the file — it may be corrupted.")
         case .bekorQilindi:
             return tr("Отменено.", "Cancelled.")
         }

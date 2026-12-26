@@ -47,7 +47,8 @@ final class Recorder {
             switch self {
             case .formatYoq: return tr("Микрофон не найден", "No microphone found")
             case .konvertorYoq: return tr("Неподдерживаемый формат микрофона", "Unsupported microphone format")
-            case .ishgaTushmadi(let k): return tr("Не удалось открыть микрофон (код \(k))", "Couldn't open the microphone (code \(k))")
+            case .ishgaTushmadi(let k):
+                return tr("Не удалось открыть микрофон (код \(k))", "Couldn't open the microphone (code \(k))")
             }
         }
     }

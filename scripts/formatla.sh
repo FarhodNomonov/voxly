@@ -29,14 +29,18 @@ while IFS= read -r f; do CPP+=("$f"); done < <(git ls-files 'src/*.c' 'src/*.cpp
 
 if [ "${1:-}" = "--tekshir" ]; then
     farq=0
+    FARQ="$(mktemp)"; trap 'rm -f "$FARQ"' EXIT
+    # Konfiguratsiya yangi `swift format` sintaksisida (Xcode 26); eskisi uni oʻqiy olmaydi.
+    swift format format --configuration .swift-format "${SWIFT[0]}" >/dev/null 2>&1 \
+        || { echo "Xato: bu \`swift format\` .swift-format'ni oʻqiy olmadi — Xcode 26 kerak (DEVELOPER_DIR)" >&2; exit 1; }
     for f in "${SWIFT[@]}"; do
-        if ! swift format format --configuration .swift-format "$f" | cmp -s "$f" -; then
-            echo "formatlanmagan: $f"; farq=1
+        if ! swift format format --configuration .swift-format "$f" | diff "$f" - >"$FARQ"; then
+            echo "formatlanmagan: $f"; head -20 "$FARQ"; farq=1
         fi
     done
     for f in "${CPP[@]}"; do
-        if ! "$CF" --style=file "$f" | cmp -s "$f" -; then
-            echo "formatlanmagan: $f"; farq=1
+        if ! "$CF" --style=file "$f" | diff "$f" - >"$FARQ"; then
+            echo "formatlanmagan: $f"; head -20 "$FARQ"; farq=1
         fi
     done
     [ "$farq" = 0 ] && echo "✓ ${#SWIFT[@]} Swift va ${#CPP[@]} C/C++ fayli formatlangan"

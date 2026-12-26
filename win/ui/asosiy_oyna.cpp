@@ -155,9 +155,9 @@ void AsosiyOyna::Ichki::joylashtir() {
     // matnga qarab emas, qatʼiy: bandlar bir xil kenglikda boʻlishi kerak.
     constexpr float kSegmentKengligi = 180.0f;
     constexpr float kSegmentBalandligi = 30.0f;
-    segment->ramka = ramkaYasa((o.width - kSegmentKengligi) / 2,
-                               (kToolbarBalandligi - kSegmentBalandligi) / 2,
-                               kSegmentKengligi, kSegmentBalandligi);
+    segment->ramka =
+        ramkaYasa((o.width - kSegmentKengligi) / 2, (kToolbarBalandligi - kSegmentBalandligi) / 2,
+                  kSegmentKengligi, kSegmentBalandligi);
 
     sozlamalarTugmasi->ramka = ramkaYasa(o.width - 46, (kToolbarBalandligi - 30) / 2, 30, 30);
 
@@ -362,9 +362,7 @@ LRESULT AsosiyOyna::Ichki::hodisa(UINT xabar, WPARAM wp, LPARAM lp) {
 
         // Matn maydonining (RichEdit) oʻzgarishi otaga notifikatsiya boʻlib
         // keladi. `matnMaydonXabari` uni tegishli maydonga ulaydi.
-        case WM_COMMAND:
-            matnMaydonXabari(wp, lp);
-            return 0;
+        case WM_COMMAND: matnMaydonXabari(wp, lp); return 0;
 
         // Fayl sudrab tashlandi. macOS'da bu `DropView` (studiya_view.swift).
         // Faqat BIRINCHI fayl olinadi: bir vaqtda bitta ish ketadi.

@@ -42,7 +42,6 @@ final class StudiyaVC: NSViewController {
     var matnView: NSTextView!
     var yaxshilashTugma: FonliTugma!
 
-
     // Pastki progress paneli (ikkala koʻrinish ustida)
     private let progressKonteyner = NSView()
     var progressBar: NSProgressIndicator!
@@ -344,14 +343,20 @@ final class StudiyaVC: NSViewController {
 
     func faylniQabulQil(_ url: URL) {
         guard !TranskripsiyaIshi.ishlayapti else {
-            ogohlantir(tr("Идёт обработка", "Busy"), tr("Обрабатывается другой файл. Дождитесь окончания.", "Another file is being processed. Please wait."))
+            ogohlantir(
+                tr("Идёт обработка", "Busy"),
+                tr("Обрабатывается другой файл. Дождитесь окончания.", "Another file is being processed. Please wait."))
             return
         }
         // Diktovka yozilayotgan yoki matnga oʻgirilayotgan boʻlsa — fayl kutadi.
         // Aks holda nutq navbatida diktovka fayl ortida qolib, matni
         // daqiqalar oʻtib boshqa oynaga tushardi (D2).
         guard !DiktovkaBand.faol else {
-            ogohlantir(tr("Идёт диктовка", "Dictation in progress"), tr("Дождитесь конца диктовки и перетащите файл снова.", "Wait for the dictation to finish, then drop the file again."))
+            ogohlantir(
+                tr("Идёт диктовка", "Dictation in progress"),
+                tr(
+                    "Дождитесь конца диктовки и перетащите файл снова.",
+                    "Wait for the dictation to finish, then drop the file again."))
             return
         }
         // LLM oqimi joriy hujjatga bogʻlangan (oqimToken). Shu payt yangi fayl
@@ -360,7 +365,9 @@ final class StudiyaVC: NSViewController {
         guard !bandmi else {
             ogohlantir(
                 tr("Выполняется действие", "Action in progress"),
-                tr("Дождитесь окончания действия с текстом, затем добавьте новый файл.", "Wait for the current text action to finish, then add a new file."))
+                tr(
+                    "Дождитесь окончания действия с текстом, затем добавьте новый файл.",
+                    "Wait for the current text action to finish, then add a new file."))
             return
         }
         progressniKorsat(true)
@@ -430,8 +437,13 @@ final class StudiyaVC: NSViewController {
 
     private func matnMenyusi() -> NSMenu {
         let m = NSMenu()
-        m.addItem(NSMenuItem(title: tr("Готовый текст", "Formatted text"), action: #selector(chiroyliniKorsat), keyEquivalent: ""))
-        m.addItem(NSMenuItem(title: tr("Исходный текст (без правок)", "Original (raw) text"), action: #selector(xomniKorsat), keyEquivalent: ""))
+        m.addItem(
+            NSMenuItem(
+                title: tr("Готовый текст", "Formatted text"), action: #selector(chiroyliniKorsat), keyEquivalent: ""))
+        m.addItem(
+            NSMenuItem(
+                title: tr("Исходный текст (без правок)", "Original (raw) text"), action: #selector(xomniKorsat),
+                keyEquivalent: ""))
         m.addItem(.separator())
         let nusxa = NSMenuItem(title: tr("Копировать", "Copy"), action: #selector(nusxaOl), keyEquivalent: "")
         m.addItem(nusxa)

@@ -20,15 +20,20 @@ func nutqMatnTestlari() {
         var y: Int32 = -1
         tengmi(
             "soʻzlar va vaqt",
-            satr(nutq_json_matn(
-                #"[{"text":"Привет,","start":0.52,"end":0.90},{"text":"как","start":1.00,"end":1.24}]"#, &t0, &t1, &y)),
+            satr(
+                nutq_json_matn(
+                    #"[{"text":"Привет,","start":0.52,"end":0.90},{"text":"как","start":1.00,"end":1.24}]"#, &t0, &t1,
+                    &y)),
             "Привет, как")
         tengmi("boshi", t0, 0.52)
         tengmi("oxiri", t1, 1.24)
         tengmi("yopishmaydi", y, 0)
         tengmi(
             "join — boʻshliqsiz",
-            satr(nutq_json_matn(#"[{"text":"a","start":0.00,"end":1.00},{"text":"b","start":1.00,"end":2.00,"join":true}]"#, nil, nil, nil)),
+            satr(
+                nutq_json_matn(
+                    #"[{"text":"a","start":0.00,"end":1.00},{"text":"b","start":1.00,"end":2.00,"join":true}]"#, nil,
+                    nil, nil)),
             "ab")
         tengmi(
             "ekranlangan belgilar",
@@ -43,12 +48,16 @@ func nutqMatnTestlari() {
     }
 
     testQosh("nutq — oʻzbek imlosi") {
-        tengmi("kichik harflar", satr(nutq_uz_imlo("iş yaxşimi, zör, böliş, çiqdi, bağ")), "ish yaxshimi, zoʻr, boʻlish, chiqdi, bagʻ")
+        tengmi(
+            "kichik harflar", satr(nutq_uz_imlo("iş yaxşimi, zör, böliş, çiqdi, bağ")),
+            "ish yaxshimi, zoʻr, boʻlish, chiqdi, bagʻ")
         tengmi("bosh harf", satr(nutq_uz_imlo("Şahar Çoy Özbek Ğisht")), "Shahar Choy Oʻzbek Gʻisht")
         tengmi("hammasi bosh harfda", satr(nutq_uz_imlo("ŞAHAR TOŞ")), "SHAHAR TOSH")
         tengmi("yolgʻiz bosh harf", satr(nutq_uz_imlo("Ş")), "Sh")
         tengmi("ruscha soʻz tegilmaydi", satr(nutq_uz_imlo("Так, qaragin, например")), "Так, qaragin, например")
-        tengmi("lugʻat uchun teskarisi", satr(nutq_uz_model("Shahzod, Oʻktam, Gʻulom, Chorsu, O'g'il")), "Şahzod, Öktam, Ğulom, Çorsu, Öğil")
+        tengmi(
+            "lugʻat uchun teskarisi", satr(nutq_uz_model("Shahzod, Oʻktam, Gʻulom, Chorsu, O'g'il")),
+            "Şahzod, Öktam, Ğulom, Çorsu, Öğil")
         let namuna = "Shoshilmang, choʻpon togʻda"
         tengmi("borib-kelish", satr(nutq_uz_imlo(satr(nutq_uz_model(namuna)))), namuna)
     }
@@ -65,7 +74,9 @@ func nutqMatnTestlari() {
     }
 
     testQosh("nutq — lugʻat dvigatel uchun") {
-        tengmi("iboralar ajraladi", satr(nutq_lugat_asosiy(" Улугбек, Claude Code ;\n Voxly,, ")), "Улугбек - Claude Code - Voxly")
+        tengmi(
+            "iboralar ajraladi", satr(nutq_lugat_asosiy(" Улугбек, Claude Code ;\n Voxly,, ")),
+            "Улугбек - Claude Code - Voxly")
         tengmi("boʻsh", satr(nutq_lugat_asosiy(" , ")), "")
         tengmi("undosh", satr(nutq_lugat_shakllar("Улугбек")), "Улугбека Улугбеку Улугбеком Улугбеке")
         tengmi("-а", satr(nutq_lugat_shakllar("Дилноза")), "Дилнозы Дилнозу Дилнозой Дилнозе")
@@ -74,7 +85,9 @@ func nutqMatnTestlari() {
         tengmi("-ш", satr(nutq_lugat_shakllar("Бектош")), "Бектоша Бектошу Бектошем Бектоше")
         tengmi("-я", satr(nutq_lugat_shakllar("Мария")), "Марии Марию Марией Марие")
         tengmi("-й", satr(nutq_lugat_shakllar("Сергей")), "Сергея Сергею Сергеем Сергее")
-        tengmi("turlanmaydi: lotin, -и, kichik harf, ibora", satr(nutq_lugat_shakllar("Voxly, Тбилиси, деплой, Клод Код, Ян")), "")
+        tengmi(
+            "turlanmaydi: lotin, -и, kichik harf, ibora",
+            satr(nutq_lugat_shakllar("Voxly, Тбилиси, деплой, Клод Код, Ян")), "")
     }
 
     testQosh("nutq — lugʻat bosh harflari") {

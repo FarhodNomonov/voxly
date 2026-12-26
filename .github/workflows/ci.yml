@@ -60,8 +60,13 @@ jobs:
           mkdir -p ~/llvm-mingw
           tar -xf /tmp/llvm-mingw.tar.xz -C ~/llvm-mingw --strip-components 1
 
+      # .swift-format yangi sintaksisda: macos-15 dagi odatiy Xcode 16 uni oʻqiy olmaydi.
       - name: Formatlash (Swift va C/C++)
-        run: CLANG_FORMAT=~/llvm-mingw/bin/clang-format ./scripts/formatla.sh --tekshir
+        run: |
+          XCODE="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          swift format --version
+          CLANG_FORMAT=~/llvm-mingw/bin/clang-format ./scripts/formatla.sh --tekshir
 
   yigish:
     name: macOS ilovasi (arm64, imzosiz)

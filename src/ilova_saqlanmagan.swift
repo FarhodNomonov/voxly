@@ -13,7 +13,10 @@ extension AppDelegate {
             DispatchQueue.main.async {
                 if let url {
                     RubaiLog.write("ovoz saqlandi: \(url.lastPathComponent) (\(samples.count) namuna)")
-                    self.overlay.vaqtincha(tr("⚠️ \(sabab) — запись сохранена, повторите из меню", "⚠️ \(sabab) — audio saved, retry from the menu"), soniya: 6)
+                    self.overlay.vaqtincha(
+                        tr(
+                            "⚠️ \(sabab) — запись сохранена, повторите из меню",
+                            "⚠️ \(sabab) — audio saved, retry from the menu"), soniya: 6)
                 } else {
                     RubaiLog.write("XATO: ovozni saqlab boʻlmadi")
                     self.overlay.vaqtincha("⚠️ \(sabab)", soniya: 3.5)
@@ -46,7 +49,9 @@ extension AppDelegate {
         }
         qaytaIshlanyapti = true
         RubaiLog.write("saqlangan ovoz: \(navbat.count) ta qayta urinish (\(qolda ? "qoʻlda" : "avtomatik"))")
-        if qolda { overlay.show(tr("Распознаю сохранённые записи…", "Transcribing saved recordings…"), recording: false) }
+        if qolda {
+            overlay.show(tr("Распознаю сохранённые записи…", "Transcribing saved recordings…"), recording: false)
+        }
         var matnlar: [String] = []
         var xato: String?
 
@@ -62,14 +67,21 @@ extension AppDelegate {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(matnlar.joined(separator: "\n\n"), forType: .string)
                     overlay.vaqtincha(
-                        tr("✓ Распознано записей: \(matnlar.count) — в буфере обмена (⌘V) и в истории", "✓ \(matnlar.count) recordings transcribed — on the clipboard (⌘V) and in history"), soniya: 5)
+                        tr(
+                            "✓ Распознано записей: \(matnlar.count) — в буфере обмена (⌘V) и в истории",
+                            "✓ \(matnlar.count) recordings transcribed — on the clipboard (⌘V) and in history"),
+                        soniya: 5)
                 } else if let xato {
                     overlay.vaqtincha(tr("⚠️ \(xato) — запись сохранена", "⚠️ \(xato) — the audio is kept"), soniya: 4)
                 } else {
-                    overlay.vaqtincha(tr("В сохранённых записях нет речи", "No speech in the saved recordings"), soniya: 3)
+                    overlay.vaqtincha(
+                        tr("В сохранённых записях нет речи", "No speech in the saved recordings"), soniya: 3)
                 }
             } else if !matnlar.isEmpty {
-                overlay.vaqtincha(tr("✓ Распознано сохранённых записей: \(matnlar.count) — в окне Voxly", "✓ \(matnlar.count) saved recordings transcribed — see the Voxly window"), soniya: 4)
+                overlay.vaqtincha(
+                    tr(
+                        "✓ Распознано сохранённых записей: \(matnlar.count) — в окне Voxly",
+                        "✓ \(matnlar.count) saved recordings transcribed — see the Voxly window"), soniya: 4)
             }
         }
 

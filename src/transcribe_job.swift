@@ -60,7 +60,10 @@ final class TranskripsiyaIshi {
     func boshla() {
         guard TranskripsiyaIshi.ishNiOlish() else {
             DispatchQueue.main.async {
-                self.onXato?(tr("Обрабатывается другой файл. Дождитесь окончания.", "Another file is being processed. Please wait."))
+                self.onXato?(
+                    tr(
+                        "Обрабатывается другой файл. Дождитесь окончания.",
+                        "Another file is being processed. Please wait."))
             }
             return
         }
@@ -178,7 +181,10 @@ final class TranskripsiyaIshi {
             tugat()
             DispatchQueue.main.async { self.onTayyor?(h) }
         } catch {
-            xato(tr("Не удалось сохранить на диск. Возможно, мало места.", "Couldn't save to disk. You may be low on space."))
+            xato(
+                tr(
+                    "Не удалось сохранить на диск. Возможно, мало места.",
+                    "Couldn't save to disk. You may be low on space."))
         }
     }
 

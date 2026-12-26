@@ -40,7 +40,8 @@ enum NutqTili: String, CaseIterable {
         case .rus:
             return tr("Речь не распознана. Язык речи сейчас: русский", "No speech recognized. Speech language: Russian")
         case .ingliz:
-            return tr("Речь не распознана. Язык речи сейчас: английский", "No speech recognized. Speech language: English")
+            return tr(
+                "Речь не распознана. Язык речи сейчас: английский", "No speech recognized. Speech language: English")
         case .ozbek:
             return tr("Речь не распознана. Язык речи сейчас: узбекский", "No speech recognized. Speech language: Uzbek")
         }

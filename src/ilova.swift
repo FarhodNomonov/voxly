@@ -120,12 +120,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Voxly")
         let menu = NSMenu()
         dictateItem = NSMenuItem(
-            title: tr("Диктовка  (\(hkConfig.displayString))", "Dictate  (\(hkConfig.displayString))"), action: #selector(toggle), keyEquivalent: "")
+            title: tr("Диктовка  (\(hkConfig.displayString))", "Dictate  (\(hkConfig.displayString))"),
+            action: #selector(toggle), keyEquivalent: "")
         menu.addItem(dictateItem)
         qaytaItem = NSMenuItem(title: "", action: #selector(qaytaUrinBosildi), keyEquivalent: "")
         qaytaItem.isHidden = true
         menu.addItem(qaytaItem)
-        menu.addItem(NSMenuItem(title: tr("Открыть окно", "Open window"), action: #selector(oynaniOch), keyEquivalent: ""))
+        menu.addItem(
+            NSMenuItem(title: tr("Открыть окно", "Open window"), action: #selector(oynaniOch), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: tr("Выйти", "Quit"), action: #selector(quit), keyEquivalent: "q"))
         menu.delegate = self
@@ -246,7 +248,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSPasteboard.general.setString(text, forType: .string)
             let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(opts)
-            overlay.vaqtincha(tr("Текст в буфере обмена — нажмите ⌘V (нужен Универсальный доступ)", "Text is on the clipboard — press ⌘V (Accessibility needed)"), soniya: 4.0)
+            overlay.vaqtincha(
+                tr(
+                    "Текст в буфере обмена — нажмите ⌘V (нужен Универсальный доступ)",
+                    "Text is on the clipboard — press ⌘V (Accessibility needed)"), soniya: 4.0)
         }
 
         // Tarixga yozamiz. Xato boʻlsa faqat logga tushadi — foydalanuvchining matni
@@ -326,7 +331,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let davom = Date().timeIntervalSinceReferenceDate - yozishBoshlandi
             if davom < 1.0 {
                 RubaiLog.write(String(format: "juda qisqa yozuv (%.2fs) — transkripsiya oʻtkazib yuborildi", davom))
-                overlay.vaqtincha(tr("Слишком коротко — говорите хотя бы секунду", "Too short — speak for at least a second"), soniya: 2.5)
+                overlay.vaqtincha(
+                    tr("Слишком коротко — говорите хотя бы секунду", "Too short — speak for at least a second"),
+                    soniya: 2.5)
             } else {
                 RubaiLog.write("XATO: mikrofondan ovoz kelmadi (peak=\(peak)) — transkripsiya oʻtkazib yuborildi")
                 overlay.vaqtincha(tr("⚠️ С микрофона не идёт звук", "⚠️ No sound from the microphone"), soniya: 5.0)
@@ -379,7 +386,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // kerak, aks holda mikrofon studiya ishi tugaguncha (soatlab) tirik
         // qolib, bufer cheksiz oʻsadi.
         guard !TranskripsiyaIshi.ishlayapti else {
-            overlay.vaqtincha(tr("Идёт обработка файла — подождите", "A file is being processed — please wait"), soniya: 2.0)
+            overlay.vaqtincha(
+                tr("Идёт обработка файла — подождите", "A file is being processed — please wait"), soniya: 2.0)
             return
         }
         boshlanyapti = true
@@ -395,7 +403,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .ok:
                 self.yozishBoshlandi = Date().timeIntervalSinceReferenceDate
                 if !self.oynaOldindami {
-                    let m = tr("Запись… (ещё раз \(self.hkConfig.displayString))", "Recording… (press \(self.hkConfig.displayString) again)")
+                    let m = tr(
+                        "Запись… (ещё раз \(self.hkConfig.displayString))",
+                        "Recording… (press \(self.hkConfig.displayString) again)")
                     self.overlay.asosiy = m
                     self.overlay.show(m, recording: true)
                 }
@@ -403,7 +413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .ruxsatYoq:
                 self.overlay.vaqtincha(tr("Нет доступа к микрофону", "No microphone access"), soniya: 1.5)
             case .javobYoq:
-                self.overlay.vaqtincha(tr("⚠️ Микрофон не отвечает — попробуйте снова", "⚠️ The microphone isn't responding — try again"), soniya: 4.0)
+                self.overlay.vaqtincha(
+                    tr("⚠️ Микрофон не отвечает — попробуйте снова", "⚠️ The microphone isn't responding — try again"),
+                    soniya: 4.0)
             case .xato(let x):
                 self.overlay.vaqtincha("⚠️ \(x.xabar)", soniya: 3.0)
             }
