@@ -195,6 +195,7 @@ extension SozlamalarVC: NSComboBoxDelegate {
     /// Kalit yoki Base URL oʻzgargan boʻlsa model roʻyxati ham boshqacha
     /// boʻlishi mumkin — shuning uchun uni qayta soʻraymiz.
     func controlTextDidEndEditing(_ obj: Notification) {
+        if obj.object as AnyObject === lugatMaydon { lugatniSaqla(); return }
         llmniSaqla()
         let manba = obj.object as AnyObject
         if manba === kalitMaydon || manba === baseURLMaydon { modellarniOl() }

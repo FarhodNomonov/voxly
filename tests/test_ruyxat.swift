@@ -11,7 +11,7 @@ func barchaTestlarniRoyxatgaQosh() {
     vaqtFormatFaylTestlari()
     modelTanlovTestlari()
     uiTiliTestlari()
-    modelSha256Testlari()
+    nutqMatnTestlari()
     logSiyosatiTestlari()
     saqlanmaganTestlari()
 }

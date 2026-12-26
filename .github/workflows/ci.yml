@@ -27,7 +27,7 @@ jobs:
       - name: Windows testlari (macOS'da)
         run: ./win/tests/mac/sinov.sh
 
-      - name: whisper parametrlari — ikki platforma bir xil
+      - name: Windows (whisper) parametrlari va model pinlari
         run: ./win/tests/mac/parametr-tekshir.sh
 
       - name: Matn boʻluvchi va formatlash — korpus diff
@@ -70,29 +70,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # whisper.cpp, CTranslate2 va SentencePiece pinlangan commit'larda —
-      # kalit ularning pin'i: pin oʻzgarmasa, ~30 daqiqalik yigʻish takrorlanmaydi.
+      # tinyasr va modellari pinlangan — kalit ularning pin'i.
       - name: Bogʻliqliklar kesh
         uses: actions/cache@v4
         with:
           path: |
-            whisper.cpp
-            ctranslate2
-            sentencepiece
-          key: bogliqliklar-arm64-${{ hashFiles('scripts/bogliqliklar.env', 'scripts/bogliqliklar.sh') }}
-
-      - name: Kutubxonalar (faqat arm64, modelsiz)
-        run: FAQAT_KUTUBXONALAR=1 UNIVERSAL=0 ./setup.sh
+            tinyasr
+            tinyasr-modellar
+          key: tinyasr-arm64-${{ hashFiles('scripts/bogliqliklar.env', 'scripts/bogliqliklar.sh') }}
 
       # Developer ID yoʻq — build.sh ad-hoc imzoga oʻtadi (begona hissa
       # qoʻshuvchi ham xuddi shunday yigʻadi).
       - name: Ilova
-        run: APP_OUT="$RUNNER_TEMP/Kotib.app" ./src/build.sh
+        run: APP_OUT="$RUNNER_TEMP/Voxly.app" ./src/build.sh
 
       - name: Natija tekshiruvi
         run: |
-          APP="$RUNNER_TEMP/Kotib.app"
-          lipo -archs "$APP/Contents/MacOS/Kotib"
+          APP="$RUNNER_TEMP/Voxly.app"
+          lipo -archs "$APP/Contents/MacOS/Voxly"
           test -s "$APP/Contents/Resources/Litsenziyalar.txt"
-          test ! -e "$APP/Contents/Resources/ggml-rubaistt.bin"
+          for f in en-ru-uk.tzf uz.tzf silero_vad.onnx; do test -s "$APP/Contents/Resources/$f"; done
           codesign --verify --verbose=2 "$APP"

@@ -4,6 +4,9 @@ src/Kotib
 src/AudioMatnga
 src/RubaiSTTDictation
 whisper.cpp/
+# tinyasr manbasi va modellari (scripts/bogliqliklar.sh)
+tinyasr/
+tinyasr-modellar/
 ctranslate2/
 sentencepiece/
 # Sparkle relizi (scripts/bogliqliklar.sh → sparkle_tayyorla)

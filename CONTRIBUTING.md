@@ -17,9 +17,9 @@ Talablar: macOS 13+, Xcode Command Line Tools, [Homebrew](https://brew.sh).
 ./src/build.sh      # faqat ilovani qayta yigʻish → ~/Applications/Kotib.app
 ```
 
-- `setup.sh` whisper.cpp, CTranslate2 va SentencePiece'ni aniq commit'larda
+- `setup.sh` nutq dvigatelini (tinyasr, Rust kerak) va modellarini aniq commit'da
   (`scripts/bogliqliklar.env`) quradi — Apple Silicon'da x86_64 nusxalari bilan,
-  ilova universal chiqadi. CTranslate2 ~20 daqiqa oladi.
+  ilova universal chiqadi (`rustup target add x86_64-apple-darwin`).
 - **Kalitlarsiz yigʻish mumkin.** `build.sh` Developer ID sertifikatini topmasa
   ad-hoc imzoga oʻtadi — ilova ishlaydi, faqat Accessibility ruxsati har
   yigʻishdan keyin qayta soʻraladi (sababi `AGENTS.md` → «Dev builds are signed

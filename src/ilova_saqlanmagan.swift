@@ -87,7 +87,7 @@ extension AppDelegate {
                         keyingi(i + 1)
                         return
                     }
-                    Whisper.shared.transcribe(kuchaytir(s)) { xom in
+                    Nutq.shared.transcribe(kuchaytir(s)) { xom in
                         let matn = matnniTayyorla(xom, apostrof: Prefs.apostrof)
                         if !matn.isEmpty {
                             let sana = SaqlanmaganOvoz.sana(nomdan: url.lastPathComponent) ?? Date()

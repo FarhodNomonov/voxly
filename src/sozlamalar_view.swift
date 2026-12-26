@@ -50,6 +50,7 @@ final class SozlamalarVC: NSViewController {
     private var tilPopup: NSPopUpButton!
     private var uiTilPopup: NSPopUpButton!
     private var tilIzoh: NSTextField!
+    var lugatMaydon: NSTextField!
     var apostrofSwitch: NSSwitch!
     var diagnostikaSwitch: NSSwitch!
     var provayderPopup: NSPopUpButton!
@@ -99,6 +100,7 @@ final class SozlamalarVC: NSViewController {
     override func viewDidDisappear() {
         super.viewDidDisappear()
         stopRecording()  // hotkey yozish monitorini qoldirmaymiz
+        lugatniSaqla()
         llmniSaqla()  // maydonda tahrir qolgan boʻlsa — yozib qoʻyamiz
         ruxsatTimer?.invalidate()
         ruxsatTimer = nil
@@ -109,6 +111,7 @@ final class SozlamalarVC: NSViewController {
     private func holatniYukla() {
         reloadMics()
         tilniYukla()
+        lugatMaydon.stringValue = Prefs.lugat
         uiTilPopup.selectItem(at: UITili.allCases.firstIndex(of: UITili.tanlangan) ?? 0)
         modePopup.selectItem(at: Prefs.insertMode.rawValue)
         avtoSwitch.state = LoginItem.isEnabled ? .on : .off
@@ -131,6 +134,7 @@ final class SozlamalarVC: NSViewController {
         kontent.addArrangedSubview(U.yozuv(tr("Настройки", "Settings"), 22, .bold))
         kontent.addArrangedSubview(qurHotkey())
         kontent.addArrangedSubview(qurNutqTili())
+        kontent.addArrangedSubview(qurLugat())
         kontent.addArrangedSubview(qurUITili())
         kontent.addArrangedSubview(qurMikrofon())
         kontent.addArrangedSubview(qurAvtoIshga())
@@ -330,6 +334,40 @@ final class SozlamalarVC: NSViewController {
         return ustun
     }
 
+    // MARK: Lugʻat
+
+    private func qurLugat() -> NSView {
+        lugatMaydon = NSTextField()
+        lugatMaydon.placeholderString = tr("Улугбек, Наманган, Claude Code", "Ulugbek, Namangan, Claude Code")
+        lugatMaydon.delegate = self
+        lugatMaydon.font = .systemFont(ofSize: 15)
+        lugatMaydon.bezelStyle = .roundedBezel
+        lugatMaydon.usesSingleLineMode = true
+        lugatMaydon.cell?.isScrollable = true
+
+        let izoh = U.yozuv(
+            tr("Через запятую. Voxly будет узнавать их в речи и писать именно так.",
+               "Comma-separated. Voxly will listen for them and spell them exactly like this."), 13, .regular, U.matn2)
+        izoh.lineBreakMode = .byWordWrapping
+        izoh.maximumNumberOfLines = 2
+        izoh.preferredMaxLayoutWidth = 512
+
+        let ustun = NSStackView(views: [U.yozuv(tr("Имена и слова", "Names and words"), 17), lugatMaydon, izoh])
+        ustun.orientation = .vertical
+        ustun.alignment = .leading
+        ustun.spacing = 6
+        lugatMaydon.widthAnchor.constraint(equalTo: ustun.widthAnchor).isActive = true
+        // Balandlik qatʼiy: ustun tigʻiz boʻlganda maydon bir chiziqqa siqilib qolardi.
+        lugatMaydon.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        izoh.widthAnchor.constraint(equalTo: ustun.widthAnchor).isActive = true
+        return ustun
+    }
+
+    func lugatniSaqla() {
+        guard lugatMaydon != nil else { return }
+        Prefs.lugat = lugatMaydon.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: Interfeys tili
 
     private func qurUITili() -> NSView {
@@ -374,11 +412,10 @@ final class SozlamalarVC: NSViewController {
     }
 
     private func tilIzohiniYangila() {
-        let m = ModelTanlov.joriy(Prefs.nutqTili)
         tilIzoh.stringValue =
-            ModelStore.isReady
-            ? tr("Всё будет записываться на этом языке.", "Everything will be transcribed in this language.")
-            : tr("Модель (~\(m.hajm / 1_048_576) МБ) скачается при первой диктовке.", "The model (~\(m.hajm / 1_048_576) MB) will download on first dictation.")
+            Prefs.nutqTili == .ozbek
+            ? tr("Русские слова внутри узбекской речи пишутся кириллицей.", "Russian words inside Uzbek speech are written in Cyrillic.")
+            : tr("Всё будет записываться на этом языке.", "Everything will be transcribed in this language.")
     }
 
     @objc private func tilOzgardi() {

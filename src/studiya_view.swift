@@ -181,6 +181,12 @@ final class StudiyaVC: NSViewController {
         let sarlavhaChiziq = chiziq()
 
         matnView = NSTextView()
+        // Koddan yaratilgan NSTextView oʻzi choʻzilmaydi: kengligi 0 boʻlib
+        // qolardi va fayl matni bor boʻlsa ham ekran BOʻSH koʻrinardi.
+        matnView.autoresizingMask = [.width]
+        matnView.isVerticallyResizable = true
+        matnView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        matnView.textContainer?.widthTracksTextView = true
         matnView.isEditable = true
         matnView.allowsUndo = true  // ⌘Z uchun shart (sukut boʻyicha oʻchiq)
         matnView.isRichText = false
@@ -337,16 +343,12 @@ final class StudiyaVC: NSViewController {
     }
 
     func faylniQabulQil(_ url: URL) {
-        guard ModelStore.isReady else {
-            ogohlantir(tr("Модель не найдена", "Model not found"), tr("Начните диктовку — модель скачается автоматически.", "Start a dictation — the model downloads automatically."))
-            return
-        }
         guard !TranskripsiyaIshi.ishlayapti else {
             ogohlantir(tr("Идёт обработка", "Busy"), tr("Обрабатывается другой файл. Дождитесь окончания.", "Another file is being processed. Please wait."))
             return
         }
         // Diktovka yozilayotgan yoki matnga oʻgirilayotgan boʻlsa — fayl kutadi.
-        // Aks holda whisper navbatida diktovka fayl ortida qolib, matni
+        // Aks holda nutq navbatida diktovka fayl ortida qolib, matni
         // daqiqalar oʻtib boshqa oynaga tushardi (D2).
         guard !DiktovkaBand.faol else {
             ogohlantir(tr("Идёт диктовка", "Dictation in progress"), tr("Дождитесь конца диктовки и перетащите файл снова.", "Wait for the dictation to finish, then drop the file again."))

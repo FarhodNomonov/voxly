@@ -63,35 +63,6 @@ enum Yollar {
         return ochdi
     }
 
-    /// ~/Library/Application Support/Voxly/models/ggml-rubaistt.bin
-    ///
-    /// Model faylining nomi ATAYLAB oʻzgarmadi: u ichki fayl, foydalanuvchi uni
-    /// koʻrmaydi, lekin CDN'dagi nusxa ham shu nom bilan yotibdi (823 MB).
-    /// Ilova ichidagi yuklovchi modelni SHU yerga yozadi.
-    static var model: URL { qollab.appendingPathComponent("models/ggml-rubaistt.bin") }
-
-    /// ~/Library/Application Support/Voxly/models — foydalanuvchi modellari papkasi.
-    static var foydalanuvchiModellari: URL { model.deletingLastPathComponent() }
-
-    /// /Library/Application Support/Voxly/models — 1.2 dan boshlab `.pkg` modelni
-    /// SHU yerga qoʻyadi (root, hamma foydalanuvchiga umumiy, faqat oʻqish).
-    /// Nega bundle'dan tashqarida: avto-yangilanish (Sparkle) butun bundle'ni
-    /// almashtiradi — model ichida boʻlsa har yangilanish 800 MB boʻlardi; bundle
-    /// esa foydalanuvchiniki boʻlishi kerak (parolsiz yangilanish). Spec D2.
-    static let tizimModellari = URL(
-        fileURLWithPath: "/Library/Application Support/\(papkaNomi)/models",
-        isDirectory: true)
-
-    /// /Library/Application Support/Kotib/models — Kotib .pkg qoʻygan oʻzbek
-    /// modeli (823 MB). Qayta yuklamaslik uchun nomzodlar roʻyxatida turadi.
-    static let eskiTizimModellari = URL(
-        fileURLWithPath: "/Library/Application Support/Kotib/models", isDirectory: true)
-
-    /// ~/rubai-stt/models — eski dasturchi yoʻli (setup.sh hali shu yerga qoʻyadi).
-    static var eskiModellar: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("rubai-stt/models", isDirectory: true)
-    }
-
     /// ~/Library/Logs/Kotib.log — Console.app shu papkani oʻzi koʻrsatadi.
     /// Ilgari log ~/rubai-stt/dictation.log da edi; eski fayl koʻchirilmaydi
     /// (log — bir martalik maʼlumot), shunchaki ishlatilmay qoladi.

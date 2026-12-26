@@ -58,7 +58,7 @@ extension SozlamalarVC {
         let statistikaIzoh = U.yozuv(
             tr("Распознавание речи работает полностью на вашем Mac, без интернета. ", "Speech recognition runs entirely on your Mac, offline. ")
                 + tr("Голос, текст и статистика никуда не отправляются. ", "Your voice, text and usage data are never sent anywhere. ")
-                + tr("Интернет нужен только для скачивания модели и для ИИ-функций, ", "The internet is only used to download models and for AI features, ")
+                + tr("Интернет нужен только для ИИ-функций, ", "The internet is only used for AI features, ")
                 + tr("если вы сами добавите ключ.", "if you add your own key."),
             14, .regular, U.matn2)
         statistikaIzoh.lineBreakMode = .byWordWrapping

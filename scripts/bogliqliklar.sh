@@ -116,3 +116,76 @@ vad_tayyorla() {
     fi
     mv "$fayl.yuklanmoqda" "$fayl"
 }
+
+# tinyasr_tayyorla <papka> — dvigatel manbasi (src, include, LICENSE) pinlangan
+# commit'dan. Oddiy klon EMAS: repoda 40 ta til modeli bor (~1,2 GB), shuning
+# uchun `blob:none` + sparse — faqat kerakli fayllar (~1 MB) keladi.
+# DIQQAT: shu nusxada `git ls-tree -l` yoki `git log -p` ishlatmang — ular
+# yetishmagan hamma modelni yuklab oladi.
+tinyasr_tayyorla() {
+    local papka="$1" v="$1.yuklanmoqda"
+    if [ -d "$papka/.git" ]; then
+        [ "$(git -C "$papka" rev-parse HEAD)" = "$TINYASR_COMMIT" ] && { tinyasr_yama "$papka"; return; }
+        echo "Xato: $papka pinlangan commit'da emas ($TINYASR_COMMIT) — papkani oʻchirib, qayta ishga tushiring." >&2
+        return 1
+    fi
+    echo "==> tinyasr (${TINYASR_COMMIT:0:12}) yuklanmoqda"
+    rm -rf "$v"
+    git init -q "$v"
+    git -C "$v" remote add origin "$TINYASR_URL"
+    git -C "$v" sparse-checkout set --no-cone /src/ /include/ /Cargo.toml /README.md /LICENSE
+    git -C "$v" fetch -q --depth 1 --filter=blob:none origin "$TINYASR_COMMIT"
+    git -C "$v" checkout -q --detach FETCH_HEAD
+    tinyasr_yama "$v"
+    mv "$v" "$papka"
+}
+
+# Dvigatelga yagona oʻzgartirishimiz: lugʻat iboralari chegarasi 32 → 256.
+# 32 ta — kelishik shakllari bilan atigi 7–8 ism; 34 ta ismda shakllar sigʻmay,
+# «Улугбека» oʻrniga «Улугбек» chiqardi. 256 da hammasi joyida, oddiy gaplar
+# (10 ta) oʻzgarmadi (26.12.2026). Yangi pinda bu qator topilmasa — toʻxtaydi.
+tinyasr_yama() {
+    local f="$1/src/context.rs"
+    grep -q '^const MAX_PHRASES: usize = 256;$' "$f" && return 0
+    grep -q '^const MAX_PHRASES: usize = 32;$' "$f" || {
+        echo "Xato: tinyasr/src/context.rs da MAX_PHRASES topilmadi — yamani yangi versiyaga moslang." >&2
+        return 1
+    }
+    sed -i '' 's/^const MAX_PHRASES: usize = 32;$/const MAX_PHRASES: usize = 256;/' "$f"
+}
+
+# tinyasr_model <chiqish-fayli> <repodagi-nom> <gz-sha256> — modelni yuklab,
+# tekshirib, ochadi. Tayyor fayl yonida `.sha256` — qaysi pindan olingani.
+tinyasr_model() {
+    local fayl="$1" nom="$2" kerak="$3" hash
+    [ -f "$fayl" ] && [ "$(cat "$fayl.sha256" 2>/dev/null)" = "$kerak" ] && return 0
+    echo "==> $nom yuklanmoqda"
+    mkdir -p "$(dirname "$fayl")"
+    curl -fL --progress-bar -o "$fayl.gz" "$TINYASR_RAW/$TINYASR_COMMIT/models/$nom.gz"
+    hash="$(shasum -a 256 "$fayl.gz" | cut -d' ' -f1)"
+    if [ "$hash" != "$kerak" ]; then
+        echo "Xato: $nom sha256 mos emas (kutilgan $kerak, olingan $hash)" >&2
+        rm -f "$fayl.gz"
+        return 1
+    fi
+    gunzip -f "$fayl.gz"
+    echo "$kerak" > "$fayl.sha256"
+}
+
+# Hamma modellar <papka> ga: rus/ingliz, oʻzbek, VAD.
+tinyasr_modellari() {
+    tinyasr_model "$1/en-ru-uk.tzf" en-ru-uk.tzf "$TINYASR_RU_SHA256"
+    tinyasr_model "$1/uz.tzf" uz.tzf "$TINYASR_UZ_SHA256"
+    tinyasr_model "$1/silero_vad.onnx" silero_vad.onnx "$TINYASR_VAD_SHA256"
+}
+
+# tinyasr_yig <manba-papkasi> <rust-triple> — statik kutubxona (libtinyasr.a).
+# Yoʻli stdout'ga chiqadi, jarayon xabarlari stderr'ga.
+tinyasr_yig() {
+    local papka="$1" triple="$2" cargo
+    cargo="$(command -v cargo || echo "$HOME/.cargo/bin/cargo")"
+    [ -x "$cargo" ] || { echo "Xato: Rust yoʻq. Oʻrnatish: https://rustup.rs" >&2; return 1; }
+    (cd "$papka" && MACOSX_DEPLOYMENT_TARGET=13.0 PATH="$(dirname "$cargo"):$PATH" \
+        nice -n 10 "$cargo" build -q --release --features c-api --target "$triple" -j4 >&2)
+    echo "$papka/target/$triple/release/libtinyasr.a"
+}

@@ -1,4 +1,4 @@
-// Ilova delegati: menyu satri, diktovka oqimi (tugma → yozuv → whisper →
+// Ilova delegati: menyu satri, diktovka oqimi (tugma → yozuv → tinyasr →
 // kiritish), boʻsh turishda modelni boʻshatish, bitta nusxa qoidasi.
 // `DiktovkaBand` — diktovka va Studiya bir-birini bloklaydigan holat.
 
@@ -8,7 +8,7 @@ import ApplicationServices
 // MARK: - Diktovka holati (Studiya bilan oʻzaro qulf)
 
 /// Diktovka ketayotganini Studiya bilishi kerak (D2): ilgari yozuv paytida
-/// fayl ishi boshlanishi mumkin edi — whisper navbati serial, shuning uchun
+/// fayl ishi boshlanishi mumkin edi — nutq navbati serial, shuning uchun
 /// diktovka matni fayl tugaguncha (daqiqalab) kutib, oxirida foydalanuvchi
 /// allaqachon oʻtib ketgan boshqa oynaga tushardi. Teskari yoʻnalish
 /// (fayl ketayotganda diktovka) `TranskripsiyaIshi.ishlayapti` bilan yopilgan.
@@ -18,7 +18,7 @@ enum DiktovkaBand {
     static var mikrofon = false {
         didSet { oxirgiFaollik = Date() }
     }
-    /// Whisper'ga berilgan, natijasi hali kelmagan diktovkalar.
+    /// Dvigatelga berilgan, natijasi hali kelmagan diktovkalar.
     static var transkripsiya = 0 {
         didSet { oxirgiFaollik = Date() }
     }
@@ -79,15 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var qaytaIshlanyapti = false
     /// Avtomatik qayta urinish har fayl uchun bir marta (shu ishga tushish davomida).
     var avtoUrinilgan = Set<String>()
-    private lazy var modelDownload: ModelDownloadWindow = {
-        let m = ModelDownloadWindow()
-        m.onReady = { [weak self] in
-            self?.startOnboardingIfNeeded()
-            self?.avtoQaytaUrin()
-        }
-        return m
-    }()
-
     /// Ikkinchi nusxa ishga tushmasligi uchun qalqon. launchd (login'dagi
     /// LaunchAgent) LaunchServices'ni chetlab oʻtadi — u ilova allaqachon ishlab
     /// turganini bilmaydi va yangi nusxa koʻtaradi. Natijada menyu satrida ikkita
@@ -117,19 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         if ortiqchaNusxaChiqsin() { return }
         RubaiLog.write(ishgaTushishQatori())
-        // whisper/ggml xabarlari (yuklash xatosining haqiqiy sababi) logga (A5).
-        rubai_set_log { matn in
-            guard let matn else { return }
-            let m = String(cString: matn).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !m.isEmpty { RubaiLog.write("whisper: \(m)") }
-        }
-        // Silero VAD (S12) — bundle ichida; har model yuklanishida VAD ham
-        // yuklanadi. Yoʻq boʻlsa diktovka 1.1 dagi kabi boʻlaksiz ishlaydi.
-        if let vad = Bundle.main.path(forResource: "ggml-silero-v6.2.0", ofType: "bin") {
-            rubai_set_vad_path(vad)
-        } else {
-            RubaiLog.write("VAD modeli bundle'da yoʻq — ovoz boʻlaklarga boʻlinmaydi")
-        }
         DispatchQueue.global(qos: .utility).async { SaqlanmaganOvoz.tozala() }
         NSApp.setActivationPolicy(.accessory)  // menu-bar (Dock'da yoʻq)
 
@@ -165,12 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         LoginItem.eskiRoyxatdanKochir()
 
-        // Model yoʻq boʻlsa — avval uni yuklaymiz, onboarding keyin.
-        if ModelStore.isReady {
-            startOnboardingIfNeeded()
-        } else {
-            modelDownload.show()
-        }
+        startOnboardingIfNeeded()
     }
 
     /// Login'da ilova LaunchAgent tomonidan shu argument bilan chaqiriladi.
@@ -224,13 +197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
-        guard ModelStore.isReady else { modelDownload.show(); return true }
         AsosiyOyna.birgalik.studiyagaFayl(URL(fileURLWithPath: filename))
         return true
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        guard ModelStore.isReady else { modelDownload.show(); return }
         // Bir vaqtda bitta ish — birinchisini olamiz, qolganini aytamiz.
         if let birinchi = filenames.first {
             AsosiyOyna.birgalik.studiyagaFayl(URL(fileURLWithPath: birinchi))
@@ -314,15 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         RubaiLog.write("toggle fired, isRecording=\(rec.isRecording)")
         if rec.isRecording {
-            // Toʻxtatish HAR DOIM mumkin. Model tekshiruvi ilgari shu yerdan oldin
-            // turardi: yozuv paytida model fayli yoʻqolsa, toʻxtatish bosilganda
-            // mikrofon yopilmas, ovoz saqlanmas va model qayta yuklanib ketardi
-            // (S23 macOS sinovi). Endi model yoʻq boʻlsa transkripsiya xato beradi
-            // va `ovozniSaqla` ovozni WAV qilib qoldiradi (A2) — Windows bilan bir xil.
+            // Toʻxtatish HAR DOIM mumkin. Model yuklanmasa transkripsiya xato beradi
+            // va `ovozniSaqla` ovozni WAV qilib qoldiradi (A2).
             yozishniToxtat()
         } else {
-            // Model yoʻq boʻlsa yozuv BOSHLANMAYDI — yuklash oynasi ochiladi (A4).
-            guard ModelStore.isReady else { modelDownload.show(); return }
             yozishniBoshla()
         }
     }
@@ -336,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.asosiy = nil
         AsosiyOyna.birgalik.diktovkaHolati(yozilyapti: rec.isRecording)
         let secs = Double(samples.count) / 16000.0
-        // Signal darajasi logga yoziladi: "musiqa" kabi gʻalati natijalarda
+        // Signal darajasi logga yoziladi: gʻalati natijalarda
         // muammo mikrofonda (jimlik) yoki modelda ekanini shu ajratib beradi.
         var peak: Float = 0
         var sumSquares = 0.0
@@ -352,9 +318,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 samples.count, secs, peak, rms))
 
         // Mikrofon jimlik uzatsa (boshqa dastur uni band qilgan, oʻchirilgan yoki
-        // ruxsat amalda ishlamayapti) — modelga bermaymiz. Aks holda whisper boʻsh
-        // audioga "musiqa" deb javob beradi va foydalanuvchi buni transkripsiya deb
-        // oʻylaydi. Haqiqiy nutqda peak har doim bundan ancha yuqori boʻladi.
+        // ruxsat amalda ishlamayapti) — modelga bermaymiz: «nutq yoʻq» emas, aynan
+        // mikrofon aybdorligini aytamiz. Haqiqiy nutqda peak har doim bundan ancha yuqori boʻladi.
         if peak < 0.0005 {
             // Avval uzunlik, keyin signal (A7): tez ikki bosishda namuna umuman
             // boʻlmaydi va ilgari bu ham «Mikrofondan ovoz kelmadi» deyilardi.
@@ -374,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prepared = kuchaytir(samples)
         let ovozSoniya = Double(samples.count) / 16000.0
         let boshlandi = Date().timeIntervalSinceReferenceDate
-        Whisper.shared.transcribe(prepared) { [weak self] text in
+        Nutq.shared.transcribe(prepared) { [weak self] text in
             RubaiLog.write(
                 String(
                     format: "stt: ovoz=%.1fs ishlov=%.1fs", ovozSoniya,
@@ -401,15 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let arx = "x86_64"
         #endif
         let os = ProcessInfo.processInfo.operatingSystemVersionString
-        let model =
-            ModelStore.existingPath().map { yol -> String in
-                let hajm = ModelTanlov.faylHajmi(URL(fileURLWithPath: yol)) ?? 0
-                return "\(yol) (\(hajm) bayt)"
-            } ?? "yoʻq"
         let qanday = AppDelegate.avtomatikIshgaTushdi ? "login" : "qoʻlda"
         let saqlangan = SaqlanmaganOvoz.royxat().count
         return
-            "ishga tushdi: Voxly \(v) (\(build)) \(arx), \(os), model: \(model), til: \(ModelStore.til.kod), oqimlar: \(Whisper.oqimlar), \(qanday)"
+            "ishga tushdi: Voxly \(v) (\(build)) \(arx), \(os), dvigatel: tinyasr, til: \(Prefs.nutqTili.kod), oqimlar: \(Nutq.oqimlar), \(qanday)"
             + (saqlangan > 0 ? ", saqlanmagan ovoz: \(saqlangan)" : "")
     }
 
@@ -424,6 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         boshlanyapti = true
         DiktovkaBand.mikrofon = true
+        Nutq.shared.isit()
         boshlashVaqti = Date().timeIntervalSinceReferenceDate
         rec.start { [weak self] natija in
             guard let self = self else { return }
@@ -479,20 +440,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // (band == true) unload qilinmaydi — SHUNCHAKI oʻtkazib yuborilmaydi,
             // balki taymer qayta ishga tushiriladi, shu bilan ish tugagach ham
             // unload hali ham amalga oshadi.
-            if Whisper.shared.band {
+            if Nutq.shared.band {
                 self?.scheduleIdleUnload()
             } else {
-                Whisper.shared.unload()
+                Nutq.shared.unload()
             }
         }
     }
 
-    // Diqqat: bu yerda ATAYLAB rubai_unload() chaqirilmaydi. Jarayon
+    // Diqqat: bu yerda ATAYLAB nutq_boshat() chaqirilmaydi. Jarayon
     // chiqishida kontekstni boʻshatish hech narsaga foyda keltirmaydi —
     // yadro manzil maydonini baribir qaytarib oladi. Aksincha, uni asosiy
-    // oqimda toʻgʻridan-toʻgʻri (q navbatini va Whisper.shared.band'ni
+    // oqimda toʻgʻridan-toʻgʻri (q navbatini va Nutq.shared.band'ni
     // chetlab oʻtib) chaqirish, agar shu payt `q`da Studiya ishi
-    // whisper_full ichida boʻlsa — use-after-free. Studiya ishi soatlab
+    // dvigatel ichida boʻlsa — use-after-free. Studiya ishi soatlab
     // davom etishi mumkinligi sababli bu oyna endi juda katta.
     @objc private func quit() { NSApp.terminate(nil) }
 }

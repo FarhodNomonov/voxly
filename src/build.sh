@@ -1,9 +1,10 @@
 #!/bin/bash
 # Voxly — native macOS ilovasini yigʻadi → ~/Applications/Voxly.app
 #
-# whisper.cpp statik kutubxonalari kerak (setup.sh tayyorlaydi):
-#   Apple Silicon: whisper.cpp/build-static (Metal) [+ build-x64 — universal]
-#   Intel:         whisper.cpp/build-x64 (CPU, AVX2)
+# Nutq dvigateli — tinyasr (Rust, statik): manbasi va modellarini shu skript
+# pinlangan commit'dan oʻzi oladi (scripts/bogliqliklar.env). Kerak: Xcode CLT, Rust.
+#   Apple Silicon: arm64; `rustup target add x86_64-apple-darwin` boʻlsa — universal.
+#   Intel:         x86_64.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SRC/.." && pwd)"
@@ -15,65 +16,47 @@ source "$ROOT/scripts/bogliqliklar.sh"
 
 NOM="Voxly"
 BUNDLE_ID="app.voxly.mac"
-WC="$ROOT/whisper.cpp"
-# Silero VAD (S12) — bundle ichida (885 KB). Pinlangan, sha256 bilan.
-VAD="$ROOT/vad/$VAD_NOM"
-vad_tayyorla "$VAD"
-LIB_ARM="$WC/build-static"   # arm64 — Metal GPU
-LIB_X64="$WC/build-x64"      # x86_64 — faqat CPU (Intel)
+TA="$ROOT/tinyasr"
+MODELLAR="$ROOT/tinyasr-modellar"
+tinyasr_tayyorla "$TA"
+tinyasr_modellari "$MODELLAR"
 APP="${APP_OUT:-$HOME/Applications/$NOM.app}"
 
-# Qaysi arxitekturalar: Intel mashinada — faqat x86_64 (shu protsessor uchun);
-# Apple Silicon'da — arm64, x86_64 kutubxonasi boʻlsa universal.
-ARCHS=()
+# Qaysi arxitekturalar: Intel mashinada — faqat x86_64; Apple Silicon'da —
+# arm64, Rust'ning x86_64 kutubxonasi oʻrnatilgan boʻlsa universal.
 if [ "$(uname -m)" = "x86_64" ]; then
-    [ -f "$LIB_X64/src/libwhisper.a" ] || { echo "Xato: $LIB_X64 yoʻq. Avval ./setup.sh" >&2; exit 1; }
     ARCHS=("x86_64")
 else
-    [ -f "$LIB_ARM/src/libwhisper.a" ] || { echo "Xato: $LIB_ARM yoʻq. Avval ./setup.sh" >&2; exit 1; }
     ARCHS=("arm64")
-    if [ -f "$LIB_X64/src/libwhisper.a" ]; then
+    if [ -d "$(PATH="$HOME/.cargo/bin:$PATH" rustc --print sysroot)/lib/rustlib/x86_64-apple-darwin" ]; then
         ARCHS+=("x86_64")
     else
-        echo "⚠ Faqat arm64: whisper.cpp/build-x64 yoʻq — Intel Mac'larda ishga tushmaydi." >&2
+        echo "⚠ Faqat arm64 — Intel Mac'larda ishga tushmaydi (rustup target add x86_64-apple-darwin)." >&2
     fi
 fi
 
 SWIFT_SRCS=("$SRC"/*.swift)
 
-COMMON_FW="-framework Foundation -framework Accelerate -framework AVFoundation \
+COMMON_FW="-framework Foundation -framework AVFoundation \
     -framework AppKit -framework QuartzCore -framework CoreGraphics \
     -framework Carbon -framework ApplicationServices -framework ServiceManagement"
 
 echo "[1/3] Kompilyatsiya + linking (${ARCHS[*]})..."
 EXES=()
 for ARCH in "${ARCHS[@]}"; do
-    if [ "$ARCH" = "arm64" ]; then
-        LIB="$LIB_ARM"; TRIPLE="arm64-apple-macos13.0"
-        METAL="-Xlinker -force_load -Xlinker $LIB/ggml/src/ggml-metal/libggml-metal.a \
-            -framework Metal -framework MetalKit"
-    else
-        LIB="$LIB_X64"; TRIPLE="x86_64-apple-macos13.0"; METAL=""
-    fi
-    # Accelerate (BLAS) backend'i — Intel build'da bor boʻlsa (setup.sh).
-    BLAS=()
-    [ -f "$LIB/ggml/src/ggml-blas/libggml-blas.a" ] \
-        && BLAS=(-Xlinker -force_load -Xlinker "$LIB/ggml/src/ggml-blas/libggml-blas.a")
+    TRIPLE="$ARCH-apple-macos13.0"
     echo "  -> $ARCH"
-    clang -c "$SRC/whisper_bridge.c" -arch "$ARCH" -O2 -mmacosx-version-min=13.0 \
-        -I"$WC/include" -I"$WC/ggml/include" -o "$SRC/whisper_bridge.$ARCH.o"
-    clang -c "$SRC/nutq_bolaklari.c" -arch "$ARCH" -O2 -mmacosx-version-min=13.0 \
-        -o "$SRC/nutq_bolaklari.$ARCH.o"
-    # shellcheck disable=SC2086  # $METAL va $COMMON_FW — bayroqlar roʻyxati, ataylab boʻlinadi
-    swiftc -O -target "$TRIPLE" "${SWIFT_SRCS[@]}" \
-        "$SRC/whisper_bridge.$ARCH.o" "$SRC/nutq_bolaklari.$ARCH.o" \
+    LIB="$(tinyasr_yig "$TA" "${ARCH/arm64/aarch64}-apple-darwin")"
+    OBJ=()
+    for c in nutq_bridge nutq_matn; do
+        clang -c "$SRC/$c.c" -arch "$ARCH" -O2 -Wall -Wextra -Werror -mmacosx-version-min=13.0 \
+            -I"$TA/include" -o "$SRC/$c.$ARCH.o"
+        OBJ+=("$SRC/$c.$ARCH.o")
+    done
+    # shellcheck disable=SC2086  # $COMMON_FW — bayroqlar roʻyxati, ataylab boʻlinadi
+    swiftc -O -target "$TRIPLE" "${SWIFT_SRCS[@]}" "${OBJ[@]}" \
         -import-objc-header "$SRC/Bridging.h" \
-        "$LIB/src/libwhisper.a" \
-        "$LIB/ggml/src/libggml.a" \
-        "$LIB/ggml/src/libggml-base.a" \
-        -Xlinker -force_load -Xlinker "$LIB/ggml/src/libggml-cpu.a" \
-        ${BLAS[@]+"${BLAS[@]}"} \
-        $METAL $COMMON_FW -lc++ \
+        "$LIB" $COMMON_FW \
         -o "$SRC/$NOM.$ARCH"
     EXES+=("$SRC/$NOM.$ARCH")
 done
@@ -83,14 +66,14 @@ if [ ${#EXES[@]} -gt 1 ]; then
 else
     cp "${EXES[0]}" "$SRC/$NOM"
 fi
-rm -f "$SRC"/whisper_bridge.*.o "$SRC"/nutq_bolaklari.*.o "$SRC/$NOM".arm64 "$SRC/$NOM".x86_64
+rm -f "$SRC"/nutq_bridge.*.o "$SRC"/nutq_matn.*.o "$SRC/$NOM".arm64 "$SRC/$NOM".x86_64
 
 echo "[2/3] .app bundle..."
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mv "$SRC/$NOM" "$APP/Contents/MacOS/$NOM"
 cp "$ROOT/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-cp "$VAD" "$APP/Contents/Resources/$VAD_NOM"
+cp "$MODELLAR"/{en-ru-uk.tzf,uz.tzf,silero_vad.onnx} "$APP/Contents/Resources/"
 # Oʻchirish skripti ilova ichida keladi — Sozlamalardagi «Удалить…» shu faylni
 # koʻrsatadi (u sudo talab qiladi, ilova uni oʻzi bajarmaydi).
 cp "$ROOT/scripts/uninstall.sh" "$APP/Contents/Resources/uninstall.sh"

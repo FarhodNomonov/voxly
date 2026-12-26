@@ -14,8 +14,9 @@
 #     parametri YOʻQ — platformaga xos joylar faqat fayl ochish va backend;
 #   • ikkala transkripsiya funksiyasi va VAD parametrlari topiladi va bir-biriga
 #     mos (yagona ruxsat etilgan farq — `no_timestamps`);
-#   • nutq modellari katalogi (hajm, sha256, manzil) `src/model_tanlov.swift`
-#     va `win/core/model_tanlov.h` da bir xil.
+#   • `win/core/model_tanlov.h` dagi modellar `scripts/bogliqliklar.env` dagi
+#     pinlarga mos.
+# macOS 1.3 dan tinyasr'da (`src/nutq_bridge.c`) — bu fayllar faqat Windows'niki.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -90,25 +91,16 @@ else
     yomon "rubai_transcribe va rubai_transcribe_segments parametrlari farq qiladi"
 fi
 
-# 4. Nutq modellari katalogi ikki platformada bir xil.
-SWIFT="$ROOT/src/model_tanlov.swift"
+# 4. Windows modellari katalogi — `scripts/bogliqliklar.env` dagi pinlar bilan
+#    bir xil (macOS endi tinyasr'da, uning modellari ilova ichida).
 WINH="$ROOT/win/core/model_tanlov.h"
-if [ -f "$WINH" ]; then
-    # Swift: hajm `823_369_796`, sha256 64 hex, manzil "https://…".
-    while read -r hajm; do
-        if grep -q "${hajm//_/}LL" "$WINH"; then
-            yaxshi "model hajmi ${hajm//_/} — ikkala katalogda"
-        else
-            yomon "model hajmi ${hajm//_/} win/core/model_tanlov.h da yoʻq"
-        fi
-    done < <(grep -oE 'hajm: [0-9_]+' "$SWIFT" | sed 's/hajm: //')
-    while read -r sha; do
-        grep -q "$sha" "$WINH" || yomon "sha256 $sha win/core/model_tanlov.h da yoʻq"
-    done < <(grep -oE '"[0-9a-f]{64}"' "$SWIFT" | tr -d '"')
-    while read -r url; do
-        grep -qF "$url" "$WINH" || yomon "manzil $url win/core/model_tanlov.h da yoʻq"
-    done < <(grep -oE 'url: "https://[^"]+"' "$SWIFT" | sed -E 's/url: "(.*)"/\1/')
-    [ "$xato" = 0 ] && yaxshi "model sha256 va manzillari bir xil"
-fi
+source "$ROOT/scripts/bogliqliklar.env"
+for q in "$RU_MODEL_SHA256" "$MODEL_SHA256" "$RU_MODEL_URL" "$MODEL_CDN_URL"; do
+    if grep -qF "$q" "$WINH"; then
+        yaxshi "win/core/model_tanlov.h: $q"
+    else
+        yomon "$q win/core/model_tanlov.h da yoʻq"
+    fi
+done
 
 exit "$xato"
