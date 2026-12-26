@@ -237,15 +237,22 @@ extension LLMXato {
     var xabar: String {
         switch self {
         case .kalitYoq:
-            return tr("Ключ API не указан. Откройте Настройки → Дополнительно.", "No API key. Open Settings → Advanced.")
+            return tr(
+                "Ключ API не указан. Откройте Настройки → Дополнительно.", "No API key. Open Settings → Advanced.")
         case .notogriKalit:
             return tr("Ключ API неверный или истёк.", "The API key is invalid or expired.")
         case .modelTopilmadi(let m):
-            return tr("Модель «\(m)» не найдена. Проверьте её название в настройках.", "Model “\(m)” not found. Check the model name in Settings.")
+            return tr(
+                "Модель «\(m)» не найдена. Проверьте её название в настройках.",
+                "Model “\(m)” not found. Check the model name in Settings.")
         case .limit:
-            return tr("Лимит провайдера исчерпан. Подождите и попробуйте снова.", "The provider's rate limit was hit. Wait a bit and try again.")
+            return tr(
+                "Лимит провайдера исчерпан. Подождите и попробуйте снова.",
+                "The provider's rate limit was hit. Wait a bit and try again.")
         case .tarmoq:
-            return tr("Нет подключения к интернету. Текст остался без изменений.", "No internet connection. The text was left unchanged.")
+            return tr(
+                "Нет подключения к интернету. Текст остался без изменений.",
+                "No internet connection. The text was left unchanged.")
         case .server(let kod):
             return tr("Ошибка провайдера (\(kod)). Попробуйте позже.", "Provider error (\(kod)). Try again later.")
         case .javobOqilmadi:

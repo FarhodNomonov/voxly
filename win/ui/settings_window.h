@@ -11,7 +11,6 @@
 #include <functional>
 
 #include "../core/config.h"
-#include "../core/yangilovchi.h"
 
 namespace rubai {
 
@@ -26,11 +25,9 @@ public:
     // oʻtkazilishi va h.k. uchun).
     void setOnSaved(std::function<void(const Settings&)> cb);
 
-    // «Yangilanishlar» qatori: holat matni va tugma (`Yangilovchi::korinish`),
-    // tugma bosilganda — `bosildi`. Holat oʻzgarganda `yangilanishniYangila`.
-    void setYangilanish(std::function<Yangilovchi::Korinish()> holat,
-                        std::function<void()> bosildi);
-    void yangilanishniYangila();
+    // Interfeys tili oʻzgarib, foydalanuvchi «qayta ishga tushirish» ni
+    // tanlaganda chaqiriladi (til jarayonda bir marta aniqlanadi).
+    void setOnQaytaIshga(std::function<void()> cb);
 
     // Oynani ochadi (allaqachon ochiq boʻlsa oldinga chiqaradi).
     //

@@ -9,19 +9,29 @@ texts ship with the app in `Voxly.app/Contents/Resources/Litsenziyalar.txt`
 
 ### Models
 
+All three files ship inside the app (`Contents/Resources`), nothing is downloaded.
+
 | Model | License | Used for | Notes |
 |---|---|---|---|
-| [OpenAI Whisper large-v3-turbo](https://github.com/openai/whisper) ([ggml build](https://huggingface.co/ggerganov/whisper.cpp)) | MIT | Russian and English speech recognition | Downloaded on first launch, q5_0 quantization, ~550 MB |
-| [rubaiSTT v2 medium](https://huggingface.co/islomov/rubaistt_v2_medium) by **islomov** | Apache-2.0 | Uzbek speech recognition (optional) | Attribution required. Converted to ggml, q8_0 |
-| [OpenAI Whisper medium](https://github.com/openai/whisper) | MIT | Base model that rubaiSTT is fine-tuned from | |
-| [Silero VAD v6.2.0](https://github.com/snakers4/silero-vad) by Silero Team ([ggml build](https://huggingface.co/ggml-org/whisper-vad)) | MIT | Speech detection and splitting long audio | Bundled with the app, 885 KB |
+| [tinyasr `en-ru-uk`](https://github.com/dkaraush/tinyasr) | GPL-3.0-or-later | Russian and English speech recognition | 38 MB |
+| [tinyasr `uz`](https://github.com/dkaraush/tinyasr) | GPL-3.0-or-later | Uzbek speech recognition | 39 MB. Trained in collaboration with [kotib.ai](https://kotib.ai/) |
+| [Silero VAD](https://github.com/snakers4/silero-vad) by Silero Team | MIT | Speech detection | 2 MB |
+
+The tinyasr models were trained primarily on
+[YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet,
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
 
 ### Software
 
 | Component | License | Used for |
 |---|---|---|
-| [whisper.cpp / ggml](https://github.com/ggml-org/whisper.cpp) | MIT | Speech recognition engine, statically linked |
-| Apple Accelerate, AVFoundation, AppKit | Apple SDK | System frameworks, not redistributed |
+| [tinyasr](https://github.com/dkaraush/tinyasr) | GPL-3.0-or-later | Speech recognition engine, statically linked |
+| Apple AVFoundation, AppKit | Apple SDK | System frameworks, not redistributed |
+
+The exact tinyasr commit is `TINYASR_COMMIT` in `scripts/bogliqliklar.env`.
+Voxly changes one line in it (December 2026): the limit on context phrases
+(`MAX_PHRASES` in `src/context.rs`) is raised from 32 to 256. The change is
+applied by `tinyasr_yama` in `scripts/bogliqliklar.sh`.
 
 The offline translator from the original project (NLLB-200, CC-BY-NC-4.0,
 non-commercial only) was **removed** from Voxly together with its engine
@@ -29,19 +39,17 @@ non-commercial only) was **removed** from Voxly together with its engine
 
 ## Windows port (`win/`)
 
-The `win/` folder is the untouched upstream Kotib Windows port. It still contains
-the translator and links CTranslate2 (MIT), ruy (Apache-2.0), cpuinfo
-(BSD-2-Clause), cpu_features (Apache-2.0), spdlog (MIT), BS::thread_pool (MIT),
-avx/neon_mathfun (zlib/MIT), SentencePiece (Apache-2.0), Abseil (Apache-2.0),
-protobuf-lite (BSD-3-Clause), darts-clone (BSD-2-Clause), esaxx (MIT),
-Monocypher (CC0-1.0 or BSD-2-Clause), LLVM libc++/libunwind/OpenMP
-(Apache-2.0 WITH LLVM-exception), the mingw-w64 runtime (ZPL-2.1) and Inno Setup.
-Its full license file is built with `scripts/litsenziyalar.sh <file> win`.
-It must not be sold with the NLLB model.
+The Windows version uses the same engine and models. In addition it contains
+LLVM libc++/libunwind (Apache-2.0 WITH LLVM-exception) and the mingw-w64 runtime
+(ZPL-2.1), linked statically, and its installer is made with Inno Setup. Its full
+license file is built with `scripts/litsenziyalar.sh <file> win`.
 
 ## Voxly itself
 
+Voxly is licensed under the [GNU General Public License v3.0 or later](LICENSE),
+because its speech engine is. Whoever receives the app may also get its complete
+source code: <https://github.com/FarhodNomonov/voxly>.
+
 Voxly is a fork of [Kotib](https://github.com/MuhammadMirrr/kotib) by
-Muhammad Mirqobilov, released under the [MIT License](LICENSE). The MIT license
-allows commercial use and modification. The original copyright notice must stay
-in `LICENSE` and in every copy of the app.
+Muhammad Mirqobilov, released under the [MIT License](LICENSE.Kotib-MIT). That
+copyright notice must stay in `LICENSE.Kotib-MIT` and in every copy of the app.

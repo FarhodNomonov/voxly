@@ -2,19 +2,12 @@
 #
 # Windows oʻrnatuvchisini (Inno Setup) VM ichida yigʻadi.
 #
-#   ./win/tools/ornatuvchi-yasa.sh [--model <yoʻl>]
+#   ./win/tools/ornatuvchi-yasa.sh
 #
-# Natija: `dist/Kotib-<versiya>-win-setup.exe` — YAGONA fayl:
+# Natija: `dist/Voxly-<versiya>-win-setup.exe` — YAGONA fayl:
 #   • x64 va ARM64 binarlari ikkalasi ham ichida, oʻrnatish paytida mosi
 #     tanlanadi (`IsArm64`);
-#   • nutq modeli ham ichida (`--model` bilan) — macOS'dagi `.pkg` kabi;
-#   • tarjima modeli ICHKARIDA EMAS, u ilova ichida yuklab olinadi.
-#
-# `--model` berilmasa modelsiz variant chiqadi (`…-win-onlayn-setup.exe`) —
-# u faqat ishlab chiqish uchun, tarqatiladigani har doim modelli.
-#
-# Har safar yonida avto-yangilanish paketi ham chiqadi —
-# `Kotib-<versiya>-win-yangilash.exe` (modelsiz, `/DYangilash`, S7).
+#   • nutq modellari ham ichida (76 MB) — ilova hech narsa yuklamaydi.
 #
 # NEGA VM: `iscc.exe` faqat Windows'da ishlaydi va macOS'da Wine talab
 # qiladi. Windows 11 ARM VM'ida esa u emulyatsiya orqali muammosiz ishlaydi,
@@ -36,14 +29,10 @@ INNO_URL='https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innoset
 PORT="${KOTIB_VM_PORT:-2222}"
 KALIT="${KOTIB_VM_KEY:-$HOME/Developer/.vm/kotib_vm_key}"
 
-MODEL=""
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --model) MODEL="$2"; shift ;;
-        *) echo "nomaʼlum parametr: $1" >&2; exit 2 ;;
-    esac
-    shift
-done
+if [ $# -gt 0 ]; then
+    echo "nomaʼlum parametr: $1 (modellar win/build-<arch>/models dan olinadi)" >&2
+    exit 2
+fi
 
 qadam() { printf '\n\033[1m==> %s\033[0m\n' "$1"; }
 
@@ -53,48 +42,37 @@ kochir() {   # kochir <mahalliy...> <mehmon papkasi>
 }
 
 # --- Inno Setup bormi
-if ! "$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)" | grep -q BOR; then
+if ! grep -q BOR <<<"$("$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)")"; then
     qadam "Inno Setup oʻrnatilmoqda (bir martalik)"
     "$WIN" "cd /d C:\\Users\\kotib & curl -L -o is.exe $INNO_URL"
     "$WIN" 'cd /d C:\Users\kotib & is.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
-    "$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)" | grep -q BOR \
+    grep -q BOR <<<"$("$WIN" "if exist \"$ISCC\" (echo BOR) else (echo YOQ)")" \
         || { echo "Inno Setup oʻrnatilmadi" >&2; exit 1; }
 fi
 
 qadam "Manbalar VM'ga koʻchirilmoqda"
 "$WIN" "rmdir /s /q $MEHMON 2>nul & mkdir $MEHMON\\win\\installer & mkdir $MEHMON\\dist" >/dev/null 2>&1 || true
-kochir "$ROOT/win/installer/rubai.iss" "$ROOT/win/installer/Uzbek.isl" "$ROOT/win/installer/shartlar.txt" kotib@127.0.0.1:C:/kotib-orn/win/installer/
-kochir "$ROOT/LICENSE" kotib@127.0.0.1:C:/kotib-orn/LICENSE
+kochir "$ROOT/win/installer/rubai.iss" kotib@127.0.0.1:C:/kotib-orn/win/installer/
+kochir "$ROOT/LICENSE" "$ROOT/LICENSE.Kotib-MIT" kotib@127.0.0.1:C:/kotib-orn/
+kochir -r "$ROOT/win/build-x64/models" kotib@127.0.0.1:C:/kotib-orn/
 
 # Har arxitektura uchun FAQAT tarqatiladigan fayllar. Sinov binarlarini
-# (`kotib-testlar.exe`, `rubai-cli.exe`, `ui-demo.exe`) yuborishning
+# (`voxly-testlar.exe`, `rubai-cli.exe`, `ui-demo.exe`) yuborishning
 # keragi yoʻq va ular oʻrnatuvchiga ham tushmasligi kerak.
 for arch in x64 arm64; do
     qurilgan="$ROOT/win/build-$arch"
-    [ -f "$qurilgan/Kotib.exe" ] || {
-        echo "topilmadi: $qurilgan/Kotib.exe (avval ./win/build-mac.sh hammasi)" >&2
+    [ -f "$qurilgan/Voxly.exe" ] || {
+        echo "topilmadi: $qurilgan/Voxly.exe (avval ./win/build-mac.sh hammasi)" >&2
         exit 1
     }
     "$WIN" "mkdir $MEHMON\\$arch" >/dev/null 2>&1 || true
-    kochir "$qurilgan/Kotib.exe" "$qurilgan"/*.dll "$qurilgan/Litsenziyalar.txt" \
-        "$qurilgan/ggml-silero-v6.2.0.bin" \
+    kochir "$qurilgan/Voxly.exe" "$qurilgan/Litsenziyalar.txt" \
         "kotib@127.0.0.1:C:/kotib-orn/$arch/"
 done
 
-if [ -n "$MODEL" ]; then
-    qadam "Model koʻchirilmoqda ($(du -h "$MODEL" | cut -f1))"
-    kochir "$MODEL" 'kotib@127.0.0.1:C:/kotib-orn/ggml-rubaistt.bin'
-fi
-
-qadam "Oʻrnatuvchi yigʻilmoqda (Kotib $KOTIB_VERSIYA)"
-bayroq="/DAppVersion=$KOTIB_VERSIYA /DSrcX64=$MEHMON\\x64 /DSrcArm64=$MEHMON\\arm64"
-[ -n "$MODEL" ] && bayroq="$bayroq /DBundleModel=$MEHMON\\ggml-rubaistt.bin"
+qadam "Oʻrnatuvchi yigʻilmoqda (Voxly $KOTIB_VERSIYA)"
+bayroq="/DAppVersion=$KOTIB_VERSIYA /DSrcX64=$MEHMON\\x64 /DSrcArm64=$MEHMON\\arm64 /DSrcModels=$MEHMON\\models"
 "$WIN" "\"$ISCC\" $bayroq $MEHMON\\win\\installer\\rubai.iss"
-
-# Avto-yangilanish paketi — modelsiz (`Kotib-<v>-win-yangilash.exe`, S7).
-# `reliz.sh win` aynan shu faylni imzolaydi.
-qadam "Yangilanish paketi yigʻilmoqda (modelsiz)"
-"$WIN" "\"$ISCC\" /DAppVersion=$KOTIB_VERSIYA /DSrcX64=$MEHMON\\x64 /DSrcArm64=$MEHMON\\arm64 /DYangilash $MEHMON\\win\\installer\\rubai.iss"
 
 qadam "Natijani olib kelamiz"
 mkdir -p "$ROOT/dist"

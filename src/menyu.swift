@@ -135,7 +135,8 @@ enum Menyu {
         m.addItem(band(tr("Вставить", "Paste"), #selector(NSText.paste(_:)), "v"))
         m.addItem(
             band(
-                tr("Вставить без форматирования", "Paste and Match Style"), #selector(NSTextView.pasteAsPlainText(_:)), "v",
+                tr("Вставить без форматирования", "Paste and Match Style"), #selector(NSTextView.pasteAsPlainText(_:)),
+                "v",
                 [.command, .option, .shift]))
         m.addItem(band(tr("Удалить", "Delete"), #selector(NSText.delete(_:))))
         m.addItem(.separator())

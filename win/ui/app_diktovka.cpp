@@ -21,29 +21,23 @@ void App::toggleDictation() {
 }
 
 void App::startRecording() {
-    // Majburiy yangilanish muhlati tugagan (S9): yangi yozuv boshlanmaydi —
-    // ketayotganini toʻxtatish esa doim mumkin (`stopAndTranscribe`). Sabab va
-    // «Qayta urinish» / «Saytdan yuklab olish» oynadagi bannerda.
-    if (yangilovchi_.bloklanganmi()) {
-        logWrite(L"yozish boshlanmadi: majburiy yangilanish muhlati tugagan");
-        overlay_.show(OverlayIcon::Warning, L"Yangilanish majburiy — oynada batafsil", 4000);
-        oynaniOch();
-        return;
-    }
     // Fayl ishi ketayotganda diktovka BOSHLANMAYDI (D1): navbat bitta, matn
     // fayl tugaguncha kutib, keyin boshqa oynaga tushardi. macOS bilan bir xil.
     if (TranskripsiyaIshi::ishlayapti()) {
-        overlay_.show(OverlayIcon::Warning, L"Fayl ustida ish ketmoqda — kuting", 2000);
+        overlay_.show(
+            OverlayIcon::Warning,
+            tr(L"Идёт обработка файла — подождите", L"A file is being processed — please wait"),
+            2000);
         return;
     }
-    // Model yoʻq boʻlsa yozuv BOSHLANMAYDI (A4): ilgari bu foydalanuvchi
-    // gapirib boʻlgandan keyingina — «Model topilmadi» xatosi bilan —
-    // bilinardi. Oynada «Yuklab olish» banneri (`mikrofonBanneri`) turadi.
-    if (Engine::findModel().empty()) {
+    // Model fayllari yoʻq boʻlsa yozuv BOSHLANMAYDI (A4): ilgari bu
+    // foydalanuvchi gapirib boʻlgandan keyingina bilinardi. Nima qilish
+    // kerakligi oynadagi bannerda (`mikrofonBanneri`).
+    if (Engine::findModel(settings_.nutqTili).empty()) {
         logWrite(L"yozish boshlanmadi: model topilmadi");
         overlay_.show(OverlayIcon::Warning,
-                      modelYuklovchi_.ketyaptimi() ? L"Model hali yuklanmoqda — kuting"
-                                                   : L"Nutq modeli topilmadi — oynada yuklab oling",
+                      tr(L"Нет папки models — распакуйте архив целиком",
+                         L"No models folder — extract the whole archive"),
                       4000);
         oynaniOch();
         return;
@@ -52,27 +46,34 @@ void App::startRecording() {
     std::wstring error;
     if (!capture_.start(settings_.micDeviceId, error)) {
         logWrite(L"XATO: yozish boshlanmadi — " + error);
-        overlay_.show(OverlayIcon::Warning, L"Mikrofon ochilmadi", 4000);
-        notify(L"Mikrofon ochilmadi", error, NIIF_ERROR);
+        overlay_.show(OverlayIcon::Warning,
+                      tr(L"Не удалось открыть микрофон", L"Couldn't open the microphone"), 4000);
+        notify(tr(L"Не удалось открыть микрофон", L"Couldn't open the microphone"), error,
+               NIIF_ERROR);
         return;
     }
+    // Model uzoq boʻsh turgandan keyin boʻshatilgan boʻlishi mumkin —
+    // foydalanuvchi gapirayotganda yuklanib boʻladi (~0,3 s).
+    Engine::instance().preload();
     recording_ = true;
     DiktovkaBand::mikrofon = true;
-    faollikBoldi();
     yozishBoshlandi_ = GetTickCount64();
-    updateTrayTip(L"Yozilmoqda…  (" + settings_.hotkeyDisplay() + L" — toʻxtatish)");
+    updateTrayTip(tr(L"Запись…  (", L"Recording…  (") + settings_.hotkeyDisplay() +
+                  tr(L" — остановить)", L" — stop)"));
     asosiy_.diktovkaHolati(true);
     SetTimer(hwnd_, kDarajaTaymer, kDarajaOraligi, nullptr);
     SetTimer(hwnd_, kMaxYozishTaymer, kMaxYozishMs, nullptr);
-    // Suzuvchi koʻrsatkich foydalanuvchi Kotib oynasiga QARAB turmagan
+    // Suzuvchi koʻrsatkich foydalanuvchi Voxly oynasiga QARAB turmagan
     // paytdagina kerak: oyna oldinda boʻlsa u holatni allaqachon kartada
     // koʻrib turibdi. Ilgari bu yerda «oyna koʻrinadimi» tekshiruvi turardi
     // va u ikki holatda yanglishardi — `IsWindowVisible` yigʻilgan oyna
     // uchun ham, boshqa ilova ostida qolgan oyna uchun ham TRUE qaytaradi.
     // Ikkalasi ham ilovaning ODATDAGI ishlatilishi: matn boshqa ilovaga
-    // yoziladi, demak Kotib oynasi deyarli har doim orqada boʻladi.
+    // yoziladi, demak Voxly oynasi deyarli har doim orqada boʻladi.
     if (GetForegroundWindow() != asosiy_.deskriptor()) {
-        overlay_.show(OverlayIcon::Recording, L"Yozilmoqda…  (" + settings_.hotkeyDisplay() + L")");
+        // macOS'dagi «Запись… (ещё раз ⌃⌥D)» bilan bir xil.
+        overlay_.show(OverlayIcon::Recording, tr(L"Запись… (ещё раз ", L"Recording… (press ") +
+                                                  settings_.hotkeyDisplay() + tr(L")", L" again)"));
     }
     logWrite(L"yozish boshlandi");
 }
@@ -80,7 +81,6 @@ void App::startRecording() {
 void App::stopAndTranscribe() {
     recording_ = false;
     DiktovkaBand::mikrofon = false;
-    faollikBoldi();
     KillTimer(hwnd_, kDarajaTaymer);
     KillTimer(hwnd_, kMaxYozishTaymer);
     asosiy_.diktovkaHolati(false);
@@ -97,7 +97,10 @@ void App::stopAndTranscribe() {
     // namuna bermasa esa — baribir «jim» (`checkSamples` izohidagi tashvish).
     if (check.verdict == AudioVerdict::Silent && yozishDavomiyligi_ < 1.0) {
         updateTrayTip(kAppName);
-        overlay_.show(OverlayIcon::Warning, L"Juda qisqa — kamida 1 soniya gapiring", 3000);
+        overlay_.show(OverlayIcon::Warning,
+                      tr(L"Слишком коротко — говорите хотя бы секунду",
+                         L"Too short — speak for at least a second"),
+                      3000);
         return;
     }
     if (check.verdict == AudioVerdict::Silent) {
@@ -108,22 +111,28 @@ void App::stopAndTranscribe() {
         // maxfiylik sozlamasini yoqish), shuning uchun uni oʻtkazib yuborib
         // boʻlmaydigan qilib qoʻyamiz. macOS'da faqat koʻrsatkich bor —
         // u yerda ruxsat masalasi tizimning oʻz dialogi bilan hal boʻladi.
-        overlay_.show(OverlayIcon::Warning, L"Mikrofon jim — signal yoʻq", 4000);
-        notify(L"Mikrofon jim",
-               L"Signal aniqlanmadi. Mikrofon ulanganini va Windows\n"
-               L"maxfiylik sozlamalarida ruxsat berilganini tekshiring.",
+        overlay_.show(OverlayIcon::Warning,
+                      tr(L"С микрофона не идёт звук", L"No sound from the microphone"), 4000);
+        notify(tr(L"С микрофона не идёт звук", L"No sound from the microphone"),
+               tr(L"Сигнала нет. Проверьте, что микрофон подключён и что\n"
+                  L"в параметрах конфиденциальности Windows доступ разрешён.",
+                  L"No signal. Check that the microphone is connected and\n"
+                  L"allowed in the Windows privacy settings."),
                NIIF_WARNING);
         return;
     }
     if (check.verdict == AudioVerdict::TooShort) {
         updateTrayTip(kAppName);
-        overlay_.show(OverlayIcon::Warning, L"Juda qisqa — kamida 1 soniya gapiring", 3000);
+        overlay_.show(OverlayIcon::Warning,
+                      tr(L"Слишком коротко — говорите хотя бы секунду",
+                         L"Too short — speak for at least a second"),
+                      3000);
         return;
     }
 
     busy_ = true;
-    updateTrayTip(L"Matnga oʻgirilmoqda…");
-    overlay_.show(OverlayIcon::Working, L"Matnga oʻgirilmoqda…");
+    updateTrayTip(tr(L"Распознаю…", L"Transcribing…"));
+    overlay_.show(OverlayIcon::Working, tr(L"Распознаю…", L"Transcribing…"));
 
     std::vector<float> tayyor = prepareSamples(samples);
     kutilayotganOvoz_ = std::move(samples);
@@ -137,7 +146,6 @@ void App::stopAndTranscribe() {
 
 void App::onResult(const TranscribeResult& r) {
     busy_ = false;
-    faollikBoldi();
     if (DiktovkaBand::transkripsiya > 0) --DiktovkaBand::transkripsiya;
     updateTrayTip(kAppName);
     std::vector<float> ovoz;
@@ -153,14 +161,13 @@ void App::onResult(const TranscribeResult& r) {
     SetTimer(hwnd_, kQaytaTaymer, kQaytaKutishMs, nullptr);
 
     if (r.text.empty()) {
-        overlay_.show(OverlayIcon::Warning, L"Ovoz aniqlanmadi — balandroq gapiring", 3500);
+        overlay_.show(OverlayIcon::Warning, tanilmadi(settings_.nutqTili), 3500);
         return;
     }
 
     // Yagona tayyorlash qadami — tarix va kiritish shu natijani oladi
     // (oʻ/gʻ/ʼ va «Oddiy apostrof» sozlamasi; core/matn_format.h).
-    const std::wstring matn =
-        matnniTayyorla(r.text, settings_.oddiyApostrof ? Apostrof::Oddiy : Apostrof::Standart);
+    const std::wstring matn = matnniTayyorla(r.text, apostrofUslubi(settings_));
 
     // Matn faqat «Diagnostika rejimi» yoqiq boʻlsa (G1) — standart holatda
     // logda shaxsiy matn yoʻq, faqat uzunligi.
@@ -181,11 +188,17 @@ void App::onResult(const TranscribeResult& r) {
     if (foregroundWindowIsElevated()) {
         matnniClipboardgaQoy(matn);
         logWrite(L"faol oyna administrator huquqida — matn clipboard'da qoldirildi");
-        overlay_.show(OverlayIcon::Warning, L"Matn clipboard'da — Ctrl+V bosing", 5000);
-        notify(L"Matn joylanmadi",
-               L"Faol oyna administrator huquqi bilan ishlayapti —\n"
-               L"Windows unga matn yuborishga ruxsat bermaydi.\n"
-               L"Matn clipboard'da: Ctrl+V bosing.",
+        overlay_.show(OverlayIcon::Warning,
+                      tr(L"Текст в буфере обмена — нажмите Ctrl+V",
+                         L"Text is on the clipboard — press Ctrl+V"),
+                      5000);
+        notify(tr(L"Текст не вставлен", L"The text wasn't pasted"),
+               tr(L"Активное окно запущено от имени администратора —\n"
+                  L"Windows не разрешает отправлять в него текст.\n"
+                  L"Текст в буфере обмена: нажмите Ctrl+V.",
+                  L"The active window runs as administrator —\n"
+                  L"Windows doesn't let other apps send text to it.\n"
+                  L"The text is on the clipboard: press Ctrl+V."),
                NIIF_WARNING);
         return;
     }
@@ -201,8 +214,11 @@ void App::onResult(const TranscribeResult& r) {
     // Joylanmadi — sababini aytamiz.
     const std::wstring& msg = ins.error;
     logWrite(L"matn joylanmadi: " + msg);
-    overlay_.show(OverlayIcon::Warning, L"Matn clipboard'da — Ctrl+V bosing", 5000);
-    notify(L"Matn joylanmadi", msg, NIIF_WARNING);
+    overlay_.show(
+        OverlayIcon::Warning,
+        tr(L"Текст в буфере обмена — нажмите Ctrl+V", L"Text is on the clipboard — press Ctrl+V"),
+        5000);
+    notify(tr(L"Текст не вставлен", L"The text wasn't pasted"), msg, NIIF_WARNING);
 }
 
 // ------------------------------------------------------ saqlanmagan ovoz (A2)
@@ -216,14 +232,20 @@ void App::ovozniSaqla(std::vector<float> ovoz, const std::wstring& sabab) {
     if (yol.empty()) {
         logWrite(L"XATO: ovozni saqlab boʻlmadi");
         overlay_.show(OverlayIcon::Warning, sabab, 5000);
-        notify(L"Xatolik", sabab, NIIF_ERROR);
+        notify(tr(L"Ошибка", L"Error"), sabab, NIIF_ERROR);
         return;
     }
     logWrite(L"ovoz saqlandi: " + yol + L" (" + std::to_wstring(ovoz.size()) + L" namuna)");
-    overlay_.show(OverlayIcon::Warning, sabab + L" — ovoz saqlandi", 6000);
-    notify(L"Ovoz saqlandi",
-           sabab + L"\nGapirganingiz yoʻqolmadi: tray menyusida «Saqlangan ovozni\n"
-                   L"matnga oʻgirish» — yoki model tayyor boʻlgach oʻzi oʻgiriladi.",
+    // macOS'dagi «⚠️ … — запись сохранена, повторите из меню» bilan bir xil.
+    overlay_.show(OverlayIcon::Warning,
+                  sabab + tr(L" — запись сохранена, повторите из меню",
+                             L" — audio saved, retry from the menu"),
+                  6000);
+    notify(tr(L"Запись сохранена", L"Audio saved"),
+           sabab + tr(L"\nСказанное не потеряно: в меню значка — «Распознать сохранённые\n"
+                      L"записи», или это произойдёт само, когда модель заработает.",
+                      L"\nWhat you said isn't lost: use “Transcribe saved recordings” in the\n"
+                      L"tray menu, or it happens automatically once the model works."),
            NIIF_WARNING);
 }
 
@@ -238,7 +260,10 @@ void App::saqlanganlarniOgir(bool qolda) {
         if (qolda || !avtoUrinilgan_.count(y)) qaytaNavbat_.push_back(y);
     }
     if (qaytaNavbat_.empty()) {
-        if (qolda) overlay_.show(OverlayIcon::Warning, L"Saqlangan ovoz yoʻq", 2000);
+        if (qolda) {
+            overlay_.show(OverlayIcon::Warning,
+                          tr(L"Нет сохранённых записей", L"No saved recordings"), 2000);
+        }
         return;
     }
     qaytaIshlanyapti_ = true;
@@ -248,7 +273,10 @@ void App::saqlanganlarniOgir(bool qolda) {
     qaytaXato_.clear();
     logWrite(L"saqlangan ovoz: " + std::to_wstring(qaytaNavbat_.size()) + L" ta qayta urinish (" +
              (qolda ? L"qoʻlda" : L"avtomatik") + L")");
-    if (qolda) overlay_.show(OverlayIcon::Working, L"Saqlangan ovoz matnga oʻgirilmoqda…");
+    if (qolda) {
+        overlay_.show(OverlayIcon::Working,
+                      tr(L"Распознаю сохранённые записи…", L"Transcribing saved recordings…"));
+    }
     qaytaKeyingi();
 }
 
@@ -288,8 +316,7 @@ void App::onQaytaNatija(const TranscribeResult& r) {
         return;
     }
     if (!r.text.empty()) {
-        const std::wstring matn =
-            matnniTayyorla(r.text, settings_.oddiyApostrof ? Apostrof::Oddiy : Apostrof::Standart);
+        const std::wstring matn = matnniTayyorla(r.text, apostrofUslubi(settings_));
         const long long ms = saqlanmagan::sana(yol.substr(yol.find_last_of(L"\\/") + 1));
         DiktovkaTarixi::birgalik().qoshish(
             matn, static_cast<double>(qaytaNamunaSoni_) / kNamunaTezligi, ms > 0 ? ms / 1000 : 0);
@@ -314,19 +341,25 @@ void App::qaytaTugadi() {
                 hammasi += m;
             }
             buferGaQoy(hwnd_, hammasi);
-            overlay_.show(OverlayIcon::Done,
-                          std::to_wstring(qaytaMatnlar_.size()) +
-                              L" ta ovoz matnga oʻgirildi — clipboard'da (Ctrl+V) va tarixda",
-                          5000);
+            const std::wstring n = std::to_wstring(qaytaMatnlar_.size());
+            overlay_.show(
+                OverlayIcon::Done,
+                tr(L"Распознано записей: " + n + L" — в буфере обмена (Ctrl+V) и в истории",
+                   n + L" recordings transcribed — on the clipboard (Ctrl+V) and in history"),
+                5000);
         } else if (!qaytaXato_.empty()) {
-            overlay_.show(OverlayIcon::Warning, qaytaXato_ + L" — ovoz saqlanib qoldi", 4000);
+            overlay_.show(OverlayIcon::Warning,
+                          qaytaXato_ + tr(L" — запись сохранена", L" — the audio is kept"), 4000);
         } else {
-            overlay_.show(OverlayIcon::Warning, L"Saqlangan ovozda nutq topilmadi", 3000);
+            overlay_.show(
+                OverlayIcon::Warning,
+                tr(L"В сохранённых записях нет речи", L"No speech in the saved recordings"), 3000);
         }
     } else if (!qaytaMatnlar_.empty() && !recording_) {
+        const std::wstring n = std::to_wstring(qaytaMatnlar_.size());
         overlay_.show(OverlayIcon::Done,
-                      L"Saqlangan " + std::to_wstring(qaytaMatnlar_.size()) +
-                          L" ta ovoz matnga oʻgirildi — Kotib oynasida",
+                      tr(L"Распознано сохранённых записей: " + n + L" — в окне Voxly",
+                         n + L" saved recordings transcribed — see the Voxly window"),
                       4000);
     }
 }

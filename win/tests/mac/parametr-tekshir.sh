@@ -1,77 +1,54 @@
 #!/usr/bin/env bash
 #
-# whisper inference parametrlari ikkala platformada bir xilmi.
+# Nutq dvigateli ikkala platformada bir xil sozlanganmi.
 #
 #   ./win/tests/mac/parametr-tekshir.sh
 #
-# `src/whisper_bridge.c` va `win/core/whisper_bridge.c` — bir xil model
-# ustidagi bir xil chaqiruv. Parametrlardan bittasi ogʻib ketsa (masalan
-# `beam_size` yoki `no_speech_thold`), ikkala platforma bir xil ovozdan
-# BOSHQA matn beradi va bu «ikkita boshqa ilova» degani.
-#
-# Fayllarning oʻzi bayt-bayt bir xil EMAS: Windows tomoni UTF-16 yoʻl bilan
-# yuklaydi (`rubai_load_w`, VAD ham). Shuning uchun:
-#   • `p.<maydon>` (whisper) va `vp.<maydon>` (VAD, S12) satrlari solishtiriladi;
-#   • «Ovozni boʻlaklash» boʻlimi (VAD parametrlari, boʻlaklash, ikkala
-#     transkripsiya funksiyasi, segment xotirasi) — SOʻZMA-SOʻZ: u yerdagi har
-#     qanday farq ikki platformada boshqa matn degani;
-#   • `nutq_bolaklari.{c,h}` — bayt-bayt.
+# Dvigatel ustidagi shim (`src/nutq_bridge.c`) va matn qoidalari
+# (`src/nutq_matn.c`) — YAGONA fayllar: macOS (`src/build.sh`) ham, Windows
+# (`win/CMakeLists.txt`) ham shularni kompilyatsiya qiladi. Skript tekshiradi:
+#   • Windows umumiy fayllarni oladi, `win/core/` da nusxa yoʻq;
+#   • model fayllari va til kodlari `src/model_tanlov.swift` bilan bir xil;
+#   • model fayllari `scripts/bogliqliklar.env` da pinlangan.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-ISH="${TMPDIR:-/tmp}/kotib-parametr"
-mkdir -p "$ISH"
-
-# Berilgan funksiyadan parametr satrlarini ajratadi.
-ajrat() {
-    local fayl="$1" funksiya="$2"
-    # `grep` hech narsa topmasa 1 qaytaradi va `pipefail` butun skriptni
-    # toʻxtatardi — shuning uchun `|| true`.
-    # BSD sed (macOS) BRE'da `\|` alternatsiyasini tushunmaydi — `-E` kerak.
-    sed -nE "/^[^ ].*[ *]${funksiya}\\(/,/^\\}/p" "$fayl" \
-        | { grep -E '^[[:space:]]+v?p\.' || true; } \
-        | sed -E 's|//.*$||' \
-        | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
-}
+WINH="$ROOT/win/core/model_tanlov.h"
+MAC="$ROOT/src/model_tanlov.swift"
 
 xato=0
-for f in rubai_transcribe rubai_transcribe_segments vad_parametrlari; do
-    ajrat "$ROOT/src/whisper_bridge.c"      "$f" > "$ISH/mac-$f.txt"
-    ajrat "$ROOT/win/core/whisper_bridge.c" "$f" > "$ISH/win-$f.txt"
+yaxshi() { echo "✓ $*"; }
+yomon() { echo "✗ $*" >&2; xato=1; }
 
-    if [ ! -s "$ISH/mac-$f.txt" ] || [ ! -s "$ISH/win-$f.txt" ]; then
-        echo "✗ $f: parametrlar topilmadi (funksiya nomi oʻzgardimi?)" >&2
-        xato=1
-        continue
-    fi
-    if diff -u "$ISH/mac-$f.txt" "$ISH/win-$f.txt"; then
-        echo "✓ $f: parametrlar bir xil ($(wc -l < "$ISH/mac-$f.txt" | tr -d ' ') ta)"
+for f in nutq_bridge nutq_matn; do
+    if [ -e "$ROOT/win/core/$f.c" ]; then
+        yomon "win/core/$f.c — nusxa; umumiy fayl src/$f.c"
+    elif grep -q "UMUMIY_SRC}/$f.c" "$ROOT/win/CMakeLists.txt" && grep -q "$f" "$ROOT/src/build.sh"; then
+        yaxshi "src/$f.c ikkala build'da"
     else
-        echo "✗ $f: parametrlar farq qiladi" >&2
-        xato=1
+        yomon "src/$f.c build'lardan birida yoʻq"
     fi
 done
 
-# «Ovozni boʻlaklash» boʻlimi — sarlavhadan `rubai_free_str` gacha, soʻzma-soʻz.
-bolim() { sed -n '/^\/\/ ---- Ovozni boʻlaklash/,/^void rubai_free_str/p' "$1"; }
-bolim "$ROOT/src/whisper_bridge.c" > "$ISH/mac-bolim.txt"
-bolim "$ROOT/win/core/whisper_bridge.c" > "$ISH/win-bolim.txt"
-if [ ! -s "$ISH/mac-bolim.txt" ]; then
-    echo "✗ «Ovozni boʻlaklash» boʻlimi topilmadi" >&2
-    xato=1
-elif diff -u "$ISH/mac-bolim.txt" "$ISH/win-bolim.txt"; then
-    echo "✓ ovozni boʻlaklash: ikkala bridge'da soʻzma-soʻz bir xil ($(wc -l < "$ISH/mac-bolim.txt" | tr -d ' ') qator)"
-else
-    echo "✗ ovozni boʻlaklash: bridge'lar farq qiladi" >&2
-    xato=1
-fi
-for f in nutq_bolaklari.c nutq_bolaklari.h; do
-    if cmp -s "$ROOT/src/$f" "$ROOT/win/core/$f"; then
-        echo "✓ $f: bayt-bayt bir xil"
+# Qoʻshtirnoq ichidagi model fayllari va til kodlari — ikkala faylda bir xil.
+ajrat() { { grep -vE '^[[:space:]]*(//|#)' "$1" || true; } | grep -oE '"[^"]+"' | grep -E "$2" | sort -u; }
+for naqsh in '\.(tzf|onnx)"' '^"(ru|en|uz-[A-Za-z-]+)"$'; do
+    w="$(ajrat "$WINH" "$naqsh" || true)"
+    m="$(ajrat "$MAC" "$naqsh" || true)"
+    if [ -n "$w" ] && [ "$w" = "$m" ]; then
+        yaxshi "bir xil: $(echo "$w" | tr '\n' ' ')"
     else
-        echo "✗ $f: src/ va win/core/ nusxalari farq qiladi" >&2
-        xato=1
+        yomon "farq: Windows [$(echo "$w" | tr '\n' ' ')] macOS [$(echo "$m" | tr '\n' ' ')]"
     fi
 done
+
+while read -r f; do
+    f="${f//\"/}"
+    if grep -qF "$f" "$ROOT/scripts/bogliqliklar.env" "$ROOT/scripts/bogliqliklar.sh"; then
+        yaxshi "$f pinlangan"
+    else
+        yomon "$f scripts/bogliqliklar.* da yoʻq"
+    fi
+done < <(ajrat "$WINH" '\.(tzf|onnx)"')
 
 exit "$xato"

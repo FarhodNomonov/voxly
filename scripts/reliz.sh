@@ -153,7 +153,7 @@ imzola_fayl() {
 javob_yasa() {
     local imzo
     imzo="$(imzola_fayl "$1")"
-    printf '%s' "$imzo" | grep -Eq '^[A-Za-z0-9+/]{86}==$' || { echo "Xato: imzo olinmadi" >&2; exit 1; }
+    grep -Eq '^[A-Za-z0-9+/]{86}==$' <<<"$imzo" || { echo "Xato: imzo olinmadi" >&2; exit 1; }
     printf '{"m":"%s","s":"%s"}' "$(base64 < "$1" | tr -d '\n')" "$imzo" > "$2"
 }
 
@@ -435,7 +435,7 @@ PY
         hajm="$(stat -f %z "$exe")"
         sha="$(shasum -a 256 "$exe" | awk '{print $1}')"
         imzo="$(imzola_fayl "$exe")"
-        printf '%s' "$imzo" | grep -Eq '^[A-Za-z0-9+/]{86}==$' || { echo "Xato: fayl imzosi olinmadi" >&2; exit 1; }
+        grep -Eq '^[A-Za-z0-9+/]{86}==$' <<<"$imzo" || { echo "Xato: fayl imzosi olinmadi" >&2; exit 1; }
         echo "  $nom: $hajm bayt, sha256 $sha"
 
         cdn_joyla "$exe" "$nom"

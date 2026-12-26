@@ -33,13 +33,23 @@ struct MicDevice {
         var warning: String {
             switch self {
             case .virtual:
-                return tr("Это не настоящий микрофон, а виртуальное устройство (например, BlackHole). ", "This isn't a real microphone — it's a virtual device (e.g. BlackHole). ")
-                    + tr("Оно передаёт звук системы и не слышит ваш голос.", "It carries system audio and won't hear your voice.")
+                return tr(
+                    "Это не настоящий микрофон, а виртуальное устройство (например, BlackHole). ",
+                    "This isn't a real microphone — it's a virtual device (e.g. BlackHole). ")
+                    + tr(
+                        "Оно передаёт звук системы и не слышит ваш голос.",
+                        "It carries system audio and won't hear your voice.")
             case .bluetooth:
-                return tr("Bluetooth-микрофон: качество звука низкое, возможны ошибки в тексте. ", "Bluetooth microphone: audio quality is low and the text may have errors. ")
-                    + tr("По возможности выберите встроенный или проводной микрофон.", "If you can, choose the built-in or a wired microphone.")
+                return tr(
+                    "Bluetooth-микрофон: качество звука низкое, возможны ошибки в тексте. ",
+                    "Bluetooth microphone: audio quality is low and the text may have errors. ")
+                    + tr(
+                        "По возможности выберите встроенный или проводной микрофон.",
+                        "If you can, choose the built-in or a wired microphone.")
             case .aggregate:
-                return tr("Составное (aggregate) устройство — результат может быть непредсказуемым.", "Aggregate device — results may be unpredictable.")
+                return tr(
+                    "Составное (aggregate) устройство — результат может быть непредсказуемым.",
+                    "Aggregate device — results may be unpredictable.")
             default:
                 return ""
             }

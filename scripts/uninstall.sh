@@ -74,7 +74,7 @@ step "Paket kvitansiyasi"
 # 1.2 dan boshlab paket ikki komponentli: ilova va model (.model).
 n=0
 for id in com.rubaistt.dictation.pkg com.rubaistt.dictation.pkg.model; do
-    if pkgutil --pkgs 2>/dev/null | grep -qx "$id"; then
+    if grep -qx "$id" <<<"$(pkgutil --pkgs 2>/dev/null)"; then
         pkgutil --forget "$id" >/dev/null 2>&1 && n=$((n+1))
     fi
 done

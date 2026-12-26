@@ -68,7 +68,9 @@ extension SozlamalarVC {
             // Ilgari xato faqat logga tushardi va foydalanuvchi kalit saqlandi
             // deb oʻylardi — keyin «Matnni yaxshilash» sababsiz yoʻqolardi (F4).
             if rc != errSecSuccess {
-                tekshirNatija.stringValue = tr("⚠️ Ключ не сохранился в Связке ключей (код \(rc)). Введите ещё раз.", "⚠️ Couldn't save the key to Keychain (code \(rc)). Enter it again.")
+                tekshirNatija.stringValue = tr(
+                    "⚠️ Ключ не сохранился в Связке ключей (код \(rc)). Введите ещё раз.",
+                    "⚠️ Couldn't save the key to Keychain (code \(rc)). Enter it again.")
             }
         }
         // Audio tabi shu bildirishnomani tinglab "Matnni yaxshilash" tugmasini
@@ -95,7 +97,9 @@ extension SozlamalarVC {
         if !joriy.isEmpty, !royxat.contains(joriy) {
             taklifQilingan = royxat[0]
             eskirganYozuv.stringValue =
-                tr("Модели «\(joriy)» больше нет у провайдера. Есть: «\(taklifQilingan)»", "“\(joriy)” is no longer offered. Available: “\(taklifQilingan)”")
+                tr(
+                    "Модели «\(joriy)» больше нет у провайдера. Есть: «\(taklifQilingan)»",
+                    "“\(joriy)” is no longer offered. Available: “\(taklifQilingan)”")
             eskirganTugma.matnniAlmashtir(tr("Перейти на «\(taklifQilingan)»", "Switch to “\(taklifQilingan)”"))
             eskirganQator.isHidden = false
         } else {
@@ -133,7 +137,9 @@ extension SozlamalarVC {
                     guard let self else { return }
                     if royxat.isEmpty {
                         self.modelHolati.stringValue =
-                            tr("Провайдер не отдаёт список моделей — введите название вручную", "This provider doesn't list models — type the name")
+                            tr(
+                                "Провайдер не отдаёт список моделей — введите название вручную",
+                                "This provider doesn't list models — type the name")
                     } else {
                         LLMSozlama.modellarniSaqla(p.id, royxat)
                         self.modellarniKorsat(royxat)
@@ -195,6 +201,7 @@ extension SozlamalarVC: NSComboBoxDelegate {
     /// Kalit yoki Base URL oʻzgargan boʻlsa model roʻyxati ham boshqacha
     /// boʻlishi mumkin — shuning uchun uni qayta soʻraymiz.
     func controlTextDidEndEditing(_ obj: Notification) {
+        if obj.object as AnyObject === lugatMaydon { lugatniSaqla(); return }
         llmniSaqla()
         let manba = obj.object as AnyObject
         if manba === kalitMaydon || manba === baseURLMaydon { modellarniOl() }

@@ -1,38 +1,28 @@
-// Nutq modeli qayerda — maʼlum modellar va nomzodlarni tanlash (sof mantiq).
+// Nutq tillari va ularning modellari (sof mantiq).
 //
-// Nega alohida: 1.1.0 da `ModelStore.existingPath()` bundle'dagi yoʻlni fayl
-// borligini TEKSHIRMAY qaytarardi. `SKIP_MODEL=1` bilan qayta yigʻilgan
-// bundle'da model yoʻq, CFBundle esa Resources roʻyxatini keshlab, ishlab
-// turgan jarayonga oʻlik yoʻlni beraverardi — whisper bir zumda yiqilib,
-// foydalanuvchi «Model yuklanmadi (kod 1)» ni koʻrardi, yozilgan ovoz esa
-// yoʻqolardi (logda 12 marta; barqarorlik spec'i, A1). Endi har nomzod
-// mavjudligi va HAJMI boʻyicha tekshiriladi va bittasi yuklanmasa
-// keyingisi sinaladi (`Whisper` — whisper.swift).
+// Modellar ilova ICHIDA keladi (`Contents/Resources`, hammasi ~80 MB) — yuklab
+// olish oynasi, CDN va foydalanuvchi papkasidagi nusxalar yoʻq. Whisper
+// davrida bu 574 + 823 MB edi va birinchi diktovka internet kutardi.
+// Fayllar, sha256 va dvigatel commit'i — `scripts/bogliqliklar.env`.
 //
 // Foundation'dan boshqa hech narsa import qilmaydi — test.sh sinaydi.
 
-import CryptoKit
 import Foundation
 
-struct MaʼlumModel: Equatable {
-    let fayl: String
-    let hajm: Int64
-    let sha256: String
-    let tur: String
-    /// Yuklab olish manzili. Boʻsh — ilovaning oʻz CDN'i (`ModelStore.url`).
-    var url: String = ""
-}
-
-/// Diktovka va fayl transkripsiyasi tili. Har til — oʻz modeli bilan:
-/// rubaiSTT faqat oʻzbekcha (rus nutqini ham lotin harflari bilan yozadi —
-/// «privet, kak dela?»), rus tili uchun esa oddiy koʻp tilli Whisper kerak.
+/// Diktovka va fayl transkripsiyasi tili. Dvigatel har chaqiruvda BITTA til
+/// oladi va uni oʻzi taxmin qilmaydi.
 enum NutqTili: String, CaseIterable {
     case rus = "ru"
     case ingliz = "en"
     case ozbek = "uz"
 
-    /// whisper til kodi.
-    var kod: String { rawValue }
+    /// tinyasr til kodi. Oʻzbekcha — aralash rejim: ruscha soʻzlar kirillda
+    /// qoladi («Так, qaragin…»), oʻzbekchasi lotinda. Oddiy «uz-Latn» ruscha
+    /// soʻzni lotinlashtirardi («Tak», «naprimer»).
+    var kod: String { self == .ozbek ? "uz-Latin-Russian" : rawValue }
+
+    /// Model fayli. Rus va ingliz — bitta fayl: til almashsa qayta yuklanmaydi.
+    var modelFayli: String { self == .ozbek ? "uz.tzf" : "en-ru-uk.tzf" }
 
     var nomi: String {
         switch self {
@@ -42,90 +32,24 @@ enum NutqTili: String, CaseIterable {
         }
     }
 
+    /// Natija boʻsh chiqqanda koʻrsatiladi. Dvigatel boshqa tildagi nutqqa
+    /// aynan BOʻSH matn qaytaradi (oʻlchandi: inglizcha gap ruscha rejimda) —
+    /// «говорите громче» deyish odamni adashtirardi.
+    var tanilmadi: String {
+        switch self {
+        case .rus:
+            return tr("Речь не распознана. Язык речи сейчас: русский", "No speech recognized. Speech language: Russian")
+        case .ingliz:
+            return tr(
+                "Речь не распознана. Язык речи сейчас: английский", "No speech recognized. Speech language: English")
+        case .ozbek:
+            return tr("Речь не распознана. Язык речи сейчас: узбекский", "No speech recognized. Speech language: Uzbek")
+        }
+    }
+
     /// Yangi oʻrnatishdagi tanlov.
     static let standart: NutqTili = .rus
 }
 
-enum ModelTanlov {
-
-    /// Ilova qabul qiladigan modellar. BIRINCHISI — hozir tarqatilayotgani:
-    /// yuklovchi va oʻrnatuvchilar shuni beradi. Model almashtirilsa (masalan
-    /// q5_k — docs/olchovlar/2026-10-07-model-kvantlash.md) yangisi BOSHIGA
-    /// qoʻshiladi va eskisi roʻyxatda QOLADI — foydalanuvchi 800 MB ni qayta
-    /// yuklashga majbur boʻlmasin. Hajm, sha256 — scripts/bogliqliklar.env
-    /// bilan bir xil (test tekshiradi).
-    static let malum: [MaʼlumModel] = [
-        MaʼlumModel(
-            fayl: "ggml-rubaistt.bin", hajm: 823_369_796,
-            sha256: "1b02df434902015e1464611a7748927e42fcb55c49791c85239cf713c8edc1a3",
-            tur: "q8_0")
-    ]
-
-    /// Rus tili modellari — oddiy Whisper large-v3-turbo (q5_0, ggml).
-    /// Encoder'i katta, dekoderi 4 qavatli — beam search arzon, rus tilida
-    /// medium'dan aniqroq. Manba: huggingface.co/ggerganov/whisper.cpp.
-    static let rusModellar: [MaʼlumModel] = [
-        MaʼlumModel(
-            fayl: "ggml-large-v3-turbo-q5_0.bin", hajm: 574_041_195,
-            sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
-            tur: "q5_0",
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")
-    ]
-
-    /// Tilning modellari, ustuvorlik tartibida (birinchisi — yuklanadigani).
-    static func malum(_ til: NutqTili) -> [MaʼlumModel] {
-        switch til {
-        case .ozbek: return malum
-        case .rus, .ingliz: return rusModellar
-        }
-    }
-
-    /// Tarqatilayotgan model (yuklovchi shuni yuklaydi).
-    static var joriy: MaʼlumModel { malum[0] }
-
-    /// Shu til uchun yuklanadigan model.
-    static func joriy(_ til: NutqTili) -> MaʼlumModel { malum(til)[0] }
-
-    /// Mavjud va hajmi maʼlum modelnikiga AYNAN teng fayllar — `papkalar`
-    /// tartibida (spec D2: foydalanuvchi → tizim → bundle → eski dasturchi
-    /// yoʻli). Chala yuklangan, buzilgan yoki oʻchirilgan fayl tushmaydi.
-    /// `hajmi` — fayl hajmi, yoʻq boʻlsa nil (sinovda soxtalashtiriladi).
-    static func nomzodlar(
-        papkalar: [URL], til: NutqTili = .ozbek, hajmi: (URL) -> Int64?
-    ) -> [URL] {
-        var natija: [URL] = []
-        for papka in papkalar {
-            for m in malum(til) {
-                let yol = papka.appendingPathComponent(m.fayl)
-                if hajmi(yol) == m.hajm { natija.append(yol) }
-            }
-        }
-        return natija
-    }
-
-    /// Faylning sha256 i (kichik harfli hex), 4 MB lik boʻlaklar bilan oqimda —
-    /// 823 MB modelni xotiraga butunlay yuklamaydi. Oʻqib boʻlmasa nil.
-    static func faylSha256(_ yol: URL) -> String? {
-        guard let h = try? FileHandle(forReadingFrom: yol) else { return nil }
-        defer { try? h.close() }
-        var xesh = SHA256()
-        while true {
-            // `read(upToCount:)` fayl oxirida xato emas, nil qaytaradi — xatoni
-            // (throw) oxirdan ajratish uchun `try?` ishlatilmaydi.
-            let bolak: Data?
-            do { bolak = try h.read(upToCount: 4 << 20) } catch { return nil }
-            guard let b = bolak, !b.isEmpty else { break }
-            xesh.update(data: b)
-        }
-        return xesh.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// Haqiqiy fayl tizimi uchun `hajmi`: oddiy fayl boʻlsa hajmi, aks holda nil.
-    static func faylHajmi(_ yol: URL) -> Int64? {
-        guard let a = try? FileManager.default.attributesOfItem(atPath: yol.path),
-            (a[.type] as? FileAttributeType) == .typeRegular,
-            let n = a[.size] as? NSNumber
-        else { return nil }
-        return n.int64Value
-    }
-}
+/// Silero VAD — hamma til uchun bitta.
+let vadFayli = "silero_vad.onnx"

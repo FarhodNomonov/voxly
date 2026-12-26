@@ -43,7 +43,7 @@ if [ "$GPU" = "0" ]; then BIN="$ISH/harness/bin/kotib-sinov-cpu"; SUF="_cpu"; fi
 # binar bilan oʻlchash ilovaning hozirgi xulqini aks ettirmaydi.
 qayta=0
 [ -x "$BIN" ] || qayta=1
-for f in "$ROOT/src/whisper_bridge.c" "$ROOT/src/media_decode.swift" "$ROOT/src/audio_util.swift" \
+for f in "$W/harness/whisper_bridge.c" "$ROOT/src/media_decode.swift" "$ROOT/src/audio_util.swift" \
          "$ROOT/src/text_format.swift" "$W/harness/main.swift"; do
     [ "$f" -nt "$BIN" ] && qayta=1
 done
@@ -59,7 +59,7 @@ while IFS= read -r -d '' f; do
     rel="${f#"$AUDIO"/}"
     guruh="$(dirname "$rel")"; [ "$guruh" = "." ] && guruh="-"
     b="$(basename "$f")"; b="${b%.*}"
-    if cut -f1 "$NAT/fayllar.tsv" | grep -qxF "$b"; then
+    if grep -qxF "$b" <<<"$(cut -f1 "$NAT/fayllar.tsv")"; then
         echo "XATO: bir xil nomli ikki fayl: $b" >&2; exit 1
     fi
     printf '%s\t%s\t%s\n' "$b" "$guruh" "$f" >> "$NAT/fayllar.tsv"

@@ -38,7 +38,8 @@ extension StudiyaVC {
             m.addItem(item)
         }
         m.addItem(.separator())
-        let erkin = NSMenuItem(title: tr("Свой запрос…", "Custom request…"), action: #selector(erkinBosildi), keyEquivalent: "")
+        let erkin = NSMenuItem(
+            title: tr("Свой запрос…", "Custom request…"), action: #selector(erkinBosildi), keyEquivalent: "")
         erkin.target = self
         m.addItem(erkin)
         // Menyu tugmaning TEPASIDA ochiladi — tugma oynaning pastki chetida

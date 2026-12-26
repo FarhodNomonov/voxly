@@ -1,10 +1,11 @@
-// `nutq_bolaklari.c` testlari (S12): ovozni whisper chaqiruvlariga boʻlish.
-// Fayl macOS'dagi `src/nutq_bolaklari.c` bilan bayt-bayt bir xil
-// (`hammasi.sh` solishtiradi), shuning uchun bu testlar ikkala platformani qamraydi.
-#include "../core/nutq_bolaklari.h"
+// `nutq_matn.c` testlari: dvigatel JSON'i, oʻzbek imlosi, lugʻat. Fayl macOS
+// bilan umumiy va toʻliq testlari oʻsha yerda (`tests/test_nutq_matn.swift`);
+// bu yerda — Windows kompilyatori va C kutubxonasi ham xuddi shu natijani
+// berishining isboti.
+#include "../../src/nutq_matn.h"
 
+#include <cstdlib>
 #include <string>
-#include <vector>
 
 namespace kotib_test {
 void tekshir(const std::wstring& nom, bool shart);
@@ -14,57 +15,44 @@ using kotib_test::tekshir;
 
 namespace {
 
-constexpr int kS = 16000;  // 1 soniya, namunada
-
-// VAD boʻlaklari soniyada → santisekund; natija — oraliqlar.
-std::vector<rubai_oraliq> bol(const std::vector<std::pair<float, float>>& b, int n) {
-    std::vector<float> t0, t1;
-    for (const auto& [a, z] : b) {
-        t0.push_back(a * 100.0f);
-        t1.push_back(z * 100.0f);
-    }
-    std::vector<rubai_oraliq> c(b.size() + 1);
-    const int k =
-        rubai_nutq_bolaklari(t0.data(), t1.data(), static_cast<int>(b.size()), n, c.data());
-    c.resize(k > 0 ? k : 0);
-    return c;
-}
-
-bool teng(const std::vector<rubai_oraliq>& c, const std::vector<std::pair<int, int>>& k) {
-    if (c.size() != k.size()) return false;
-    for (size_t i = 0; i < c.size(); i++)
-        if (c[i].boshi != k[i].first || c[i].oxiri != k[i].second) return false;
-    return true;
+std::string satr(char* c) {
+    std::string s = c ? c : "<NULL>";
+    std::free(c);
+    return s;
 }
 
 }  // namespace
 
 void nutqTestlari() {
-    tekshir(L"nutq: VAD hech narsa topmadi — whisper chaqirilmaydi", bol({}, 10 * kS).empty());
-    tekshir(L"nutq: boʻsh ovoz", bol({{0, 1}}, 0).empty());
-    tekshir(L"nutq: nullptr", rubai_nutq_bolaklari(nullptr, nullptr, 3, kS, nullptr) == 0);
+    double t0 = -1, t1 = -1;
+    int yopishadi = -1;
+    tekshir(L"nutq: JSON — soʻzlar",
+            satr(nutq_json_matn("[{\"text\":\"Привет,\",\"start\":0.52,\"end\":0.90},"
+                                "{\"text\":\"как\",\"start\":1.00,\"end\":1.24}]",
+                                &t0, &t1, &yopishadi)) == "Привет, как");
+    // Kasr ajratgichi lokalga bogʻliq boʻlmasin (ru/uz Windows'da — vergul).
+    tekshir(L"nutq: JSON — vaqt", t0 == 0.52 && t1 == 1.24 && yopishadi == 0);
+    tekshir(L"nutq: JSON — join",
+            satr(nutq_json_matn("[{\"text\":\"a\",\"start\":0.00,\"end\":1.00},"
+                                "{\"text\":\"b\",\"start\":1.00,\"end\":2.00,\"join\":true}]",
+                                nullptr, nullptr, nullptr)) == "ab");
+    tekshir(L"nutq: JSON — boʻsh", satr(nutq_json_matn("[]", nullptr, nullptr, nullptr)).empty());
 
-    // ≤ 30 s: VAD faqat darvoza — butun ovoz bitta chaqiruvda.
-    tekshir(L"nutq: qisqa diktovka butunligicha",
-            teng(bol({{1.2f, 3.4f}}, 10 * kS), {{0, 10 * kS}}));
-    tekshir(L"nutq: aniq 30 s — hali darvoza",
-            teng(bol({{0, 10}, {20, 29}}, 30 * kS), {{0, 30 * kS}}));
+    tekshir(L"nutq: oʻzbek imlosi", satr(nutq_uz_imlo("Şahar yaxşimi, zör, çiqdi, bağ")) ==
+                                        "Shahar yaxshimi, zoʻr, chiqdi, bagʻ");
+    tekshir(L"nutq: imlo teskarisi", satr(nutq_uz_model("Shahzod, O'g'il")) == "Şahzod, Öğil");
 
-    // > 30 s: jimliklardan ≤ 25 s guruhlar.
-    tekshir(L"nutq: 30 s + 1 namuna — boʻlinadi",
-            teng(bol({{0, 10}, {20, 29}}, 30 * kS + 1), {{0, 10 * kS}, {20 * kS, 29 * kS}}));
-    tekshir(L"nutq: guruh 25 s gacha yigʻiladi",
-            teng(bol({{0, 10}, {12, 20}, {22, 30}}, 120 * kS), {{0, 20 * kS}, {22 * kS, 30 * kS}}));
-    tekshir(L"nutq: aniq 25 s — guruhga kiradi",
-            teng(bol({{0, 10}, {15, 25}, {26, 40}}, 60 * kS), {{0, 25 * kS}, {26 * kS, 40 * kS}}));
-    tekshir(L"nutq: 25 s dan uzun yakka boʻlak — oʻzi alohida",
-            teng(bol({{5, 32}, {33, 40}}, 60 * kS), {{5 * kS, 32 * kS}, {33 * kS, 40 * kS}}));
-    tekshir(L"nutq: chegaradan chiqqan vaqt qisiladi",
-            teng(bol({{-0.5f, 10}, {50, 70}}, 60 * kS), {{0, 10 * kS}, {50 * kS, 60 * kS}}));
-    tekshir(L"nutq: nol uzunlikdagi boʻlak tashlanadi",
-            teng(bol({{40, 40}, {45, 50}}, 60 * kS), {{40 * kS, 50 * kS}}));
-    tekshir(L"nutq: ovozdan keyin boshlangan boʻlak tashlanadi",
-            teng(bol({{10, 20}, {70, 80}}, 60 * kS), {{10 * kS, 20 * kS}}));
-    tekshir(L"nutq: santisekund → namuna (10 ms = 160)",
-            teng(bol({{0.01f, 31.0f}}, 40 * kS), {{160, 31 * kS}}));
+    std::string gap = "Да...";
+    nutq_uch_nuqta(gap.data());
+    tekshir(L"nutq: oxirgi uch nuqta", std::string(gap.c_str()) == "Да.");
+
+    tekshir(L"nutq: lugʻat iboralari",
+            satr(nutq_lugat_asosiy(" Улугбек, Claude Code ;\n Voxly,, ")) ==
+                "Улугбек - Claude Code - Voxly");
+    tekshir(L"nutq: kelishik shakllari",
+            satr(nutq_lugat_shakllar("Улугбек, Ольга")) ==
+                "Улугбека Улугбеку Улугбеком Улугбеке Ольги Ольгу Ольгой Ольге");
+    tekshir(L"nutq: lugʻat harflari",
+            satr(nutq_lugat_harflar("жду улугбека в voxly", "Улугбек, Voxly", 1)) ==
+                "жду Улугбека в Voxly");
 }

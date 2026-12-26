@@ -1,4 +1,4 @@
-// Bitta faylni matnga oʻgirish ishi: dekodlash → whisper → saqlash.
+// Bitta faylni matnga oʻgirish ishi: dekodlash → tinyasr → saqlash.
 // Progress: har bir boʻlak butun ish barining OʻZ ulushiga (slice) ega —
 // shu ulush ichida dekodlash 0–10%ni, transkripsiya 10–100%ni egallaydi.
 // Shu tarzda koʻp boʻlakli ishda ham progress bar bir tekis, orqaga
@@ -35,7 +35,7 @@ final class TranskripsiyaIshi {
         holatLock.lock(); defer { holatLock.unlock() }
         guard !_ishlayapti else { return false }
         _ishlayapti = true
-        Whisper.shared.band = true
+        Nutq.shared.band = true
         return true
     }
     private static func holatOrnat(_ v: Bool) {
@@ -60,7 +60,10 @@ final class TranskripsiyaIshi {
     func boshla() {
         guard TranskripsiyaIshi.ishNiOlish() else {
             DispatchQueue.main.async {
-                self.onXato?(tr("Обрабатывается другой файл. Дождитесь окончания.", "Another file is being processed. Please wait."))
+                self.onXato?(
+                    tr(
+                        "Обрабатывается другой файл. Дождитесь окончания.",
+                        "Another file is being processed. Please wait."))
             }
             return
         }
@@ -77,7 +80,7 @@ final class TranskripsiyaIshi {
 
     private func tugat() {
         TranskripsiyaIshi.holatOrnat(false)
-        Whisper.shared.band = false
+        Nutq.shared.band = false
         // Bildirishnomani asosiy navbatda joʻnatamiz — tinglovchi
         // (AppDelegate) undan `Timer.scheduledTimer` chaqiradi, u esa
         // asosiy run loop'ga bogʻliq.
@@ -162,7 +165,7 @@ final class TranskripsiyaIshi {
         }
 
         guard !hammaSegmentlar.isEmpty else {
-            xato(tr("В файле не найдено речи.", "No speech found in the file.")); return
+            xato(Prefs.nutqTili.tanilmadi + "."); return
         }
 
         RubaiLog.write(
@@ -178,11 +181,14 @@ final class TranskripsiyaIshi {
             tugat()
             DispatchQueue.main.async { self.onTayyor?(h) }
         } catch {
-            xato(tr("Не удалось сохранить на диск. Возможно, мало места.", "Couldn't save to disk. You may be low on space."))
+            xato(
+                tr(
+                    "Не удалось сохранить на диск. Возможно, мало места.",
+                    "Couldn't save to disk. You may be low on space."))
         }
     }
 
-    /// Bitta oraliqni oʻqib whisper'ga beradi. Segmentlar vaqtlari `siljish` ga suriladi.
+    /// Bitta oraliqni oʻqib dvigatelga beradi. Segmentlar vaqtlari `siljish` ga suriladi.
     /// `oxiri` shu boʻlakka ajratilgan ulush (slice)ning oxiri sifatida ham
     /// ishlatiladi — bitta boʻlakli faylda bu butun `davomiylik`, demak
     /// ulush = [0, 1].
@@ -208,7 +214,7 @@ final class TranskripsiyaIshi {
         // Joyida, nusxasiz (F7). `var tayyor = namunalar` qilinsa COW baribir
         // nusxa olardi — `namunalar` shu paytda hali tirik.
         kuchaytirJoyida(&namunalar)
-        return whisperGaBer(
+        return dvigatelgaBer(
             namunalar, chunkBoshi: boshi, chunkOxiri: oxiri,
             umumiy: umumiy, siljish: siljish)
     }
@@ -256,14 +262,14 @@ final class TranskripsiyaIshi {
         // chegaralar orasidagi farq bor-yoʻgʻi bir necha soniyalik ulushga
         // toʻgʻri keladi.
         guard
-            let segs = whisperGaBer(
+            let segs = dvigatelgaBer(
                 namunalar, chunkBoshi: boshi, chunkOxiri: taxminiyOxir,
                 umumiy: umumiy, siljish: boshi)
         else { return nil }
         return (segs, haqiqiyOxir)
     }
 
-    private func whisperGaBer(
+    private func dvigatelgaBer(
         _ namunalar: [Float], chunkBoshi: Double, chunkOxiri: Double,
         umumiy: Double, siljish: Double
     ) -> [Segment]? {
@@ -271,7 +277,7 @@ final class TranskripsiyaIshi {
         var natija: [Segment] = []
         var xatoMatn: String? = nil
 
-        Whisper.shared.transcribeSegments(
+        Nutq.shared.transcribeSegments(
             namunalar,
             progress: { [weak self] pct in
                 let bolakUlush = Double(pct) / 100.0

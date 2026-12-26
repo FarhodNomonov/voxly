@@ -1,4 +1,4 @@
-// Bitta faylni matnga oʻgirish ishi: dekodlash → whisper → saqlash.
+// Bitta faylni matnga oʻgirish ishi: dekodlash → transkripsiya → saqlash.
 // Interfeys va izohlar — `ish.h`.
 
 #include "ish.h"
@@ -7,8 +7,8 @@
 #include "engine.h"
 #include "media_decode.h"
 #include "samples.h"
+#include "ui_tili.h"
 #include "util.h"
-#include "whisper_bridge.h"
 
 #include <algorithm>
 #include <mutex>
@@ -79,7 +79,7 @@ struct TranskripsiyaIshi::Ichki {
 
     void ishla();
 
-    // Bitta oraliqni oʻqib whisper'ga beradi. Segment vaqtlari `siljish` ga
+    // Bitta oraliqni oʻqib dvigatelga beradi. Segment vaqtlari `siljish` ga
     // suriladi. `ulushBoshi`/`ulushOxiri` — butun bardagi shu boʻlakning
     // ulushi (0…1).
     // `oxirgiMi` false boʻlsa, boʻlak oxiri jimlik nuqtasi boʻyicha
@@ -104,7 +104,7 @@ bool TranskripsiyaIshi::Ichki::bolakniQaytaIshla(double boshi, double oxiri, dou
         yol, boshi, oxiri,
         [&](double p) {
             // Dekodlash — ulushning birinchi 10%i.
-            progress(ulushBoshi + ulush * p * 0.10, L"Fayl oʻqilmoqda…");
+            progress(ulushBoshi + ulush * p * 0.10, tr(L"Извлекаю звук…", L"Extracting audio…"));
         },
         [&] { return bekor.load(); }, namunalar);
 
@@ -138,33 +138,27 @@ bool TranskripsiyaIshi::Ichki::bolakniQaytaIshla(double boshi, double oxiri, dou
     // Past signalni koʻtaramiz — diktovka bilan bir xil funksiya.
     const std::vector<float> tayyor = prepareSamples(namunalar);
 
-    struct Kontekst {
-        Ichki* ichki;
-        double ulushBoshi, ulush;
-    } kontekst{this, ulushBoshi, ulush};
-
     // Engine orqali: model kerak boʻlsa yuklanadi va ish diktovka bilan
-    // BITTA navbatda turadi. Toʻgʻridan-toʻgʻri `rubai_transcribe_segments`
-    // chaqirish ikkalasini ham buzardi — whisper konteksti global.
+    // BITTA navbatda turadi (dvigatel holati global).
     std::vector<Segment> yangilar;
     std::wstring xatoMatni;
     const int rc = Engine::instance().transcribeSegments(
         tayyor,
-        [](int foiz, void* ud) {
-            auto* k = static_cast<Kontekst*>(ud);
+        [&](int foiz) {
             // Transkripsiya — ulushning qolgan 90%i.
-            k->ichki->progress(k->ulushBoshi + k->ulush * (0.10 + 0.90 * foiz / 100.0),
-                               L"Matnga oʻgirilmoqda…");
+            progress(ulushBoshi + ulush * (0.10 + 0.90 * foiz / 100.0),
+                     tr(L"Распознаю…", L"Transcribing…"));
         },
-        &kontekst, [](void* ud) -> bool { return static_cast<Kontekst*>(ud)->ichki->bekor.load(); },
-        &kontekst, yangilar, xatoMatni);
+        [&] { return bekor.load(); }, yangilar, xatoMatni);
 
     if (rc == 2) {
         xato(mediaXatoXabari(MediaXato::BekorQilindi, L""));
         return false;
     }
     if (rc != 0) {
-        xato(xatoMatni.empty() ? L"Matnga oʻgirib boʻlmadi." : xatoMatni);
+        xato(xatoMatni.empty()
+                 ? std::wstring(tr(L"Не удалось распознать.", L"Transcription failed."))
+                 : xatoMatni);
         return false;
     }
 
@@ -232,16 +226,17 @@ void TranskripsiyaIshi::Ichki::ishla() {
     }
 
     if (hammasi.empty()) {
-        xato(L"Faylda nutq aniqlanmadi.");
+        xato(tanilmadi(Engine::instance().nutqTili()) + L".");
         return;
     }
 
     const Settings s = loadSettings();
-    const Hujjat h = HujjatOmbori::saqla(yol, davomiylik, hammasi,
-                                         s.oddiyApostrof ? Apostrof::Oddiy : Apostrof::Standart);
+    // Apostrof uslubi tilga bogʻliq (`apostrofUslubi`): oʻzbek meʼyori faqat oʻzbek nutqida.
+    const Hujjat h = HujjatOmbori::saqla(yol, davomiylik, hammasi, apostrofUslubi(s));
 
     if (h.id.empty()) {
-        xato(L"Diskka saqlab boʻlmadi. Joy yetarli boʻlmasligi mumkin.");
+        xato(tr(L"Не удалось сохранить на диск. Возможно, мало места.",
+                L"Couldn't save to disk. You may be low on space."));
         return;
     }
 
@@ -266,13 +261,16 @@ void TranskripsiyaIshi::bekorQil() { ichki_->bekor.store(true); }
 
 void TranskripsiyaIshi::boshla() {
     if (!ishniOlish()) {
-        if (onXato) onXato(L"Boshqa fayl ustida ish ketmoqda. Tugashini kuting.");
+        if (onXato)
+            onXato(tr(L"Обрабатывается другой файл. Дождитесь окончания.",
+                      L"Another file is being processed. Please wait."));
         return;
     }
 
     // Model butun ish davomida RAM'da qulflanadi — boʻlaklar orasidagi
     // dekodlash tanaffuslarida ham. Aks holda idle taymer uni boʻshatib
-    // yuboradi va keyingi boʻlak modelni qaytadan yuklaydi.
+    // yuboradi va keyingi boʻlak modelni qaytadan yuklaydi. Til ham shu yerda
+    // qotadi (`Engine::setBand`).
     Engine::instance().setBand(true);
 
     ichki_->onProgress = onProgress;

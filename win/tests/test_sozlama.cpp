@@ -1,5 +1,9 @@
-// `config.h` dagi `sozlamaOynasidan` testlari (barqarorlik E1).
+// `config.h` dagi `sozlamaOynasidan` (barqarorlik E1), nutq tili va
+// `model_tanlov.h` testlari.
 #include "../core/config.h"
+#include "../core/matn_format.h"
+#include "../core/model_tanlov.h"
+#include "../core/ui_tili.h"
 
 #include <string>
 
@@ -10,9 +14,96 @@ void tekshir(const std::wstring& nom, bool shart);
 using kotib_test::tekshir;
 using namespace rubai;
 
+namespace {
+
+void nutqTiliTestlari() {
+    // Kod ↔ til (sozlamalar faylidagi `nutq.tili=`).
+    for (NutqTili t : {NutqTili::Rus, NutqTili::Ingliz, NutqTili::Ozbek}) {
+        tekshir(std::wstring(L"nutq tili: ") + nutqTiliKodi(t) + L" qaytadi",
+                nutqTiliKoddan(nutqTiliKodi(t), NutqTili::Ozbek) == t);
+    }
+    tekshir(L"nutq tili: nomaʼlum kod — standart",
+            nutqTiliKoddan(L"de", NutqTili::Ozbek) == NutqTili::Ozbek &&
+                nutqTiliKoddan(L"", NutqTili::Rus) == NutqTili::Rus);
+
+    // Yangi oʻrnatish — rus (macOS'dagi `NutqTili.standart`); kalitsiz eski
+    // fayl (Kotib'dan koʻchgan) — oʻzbek, til jimgina almashmasin.
+    tekshir(L"nutq tili: yangi oʻrnatish — rus", boshlangichNutqTili(false) == NutqTili::Rus);
+    tekshir(L"nutq tili: Kotib sozlamasi — oʻzbek", boshlangichNutqTili(true) == NutqTili::Ozbek);
+    tekshir(L"nutq tili: Settings standarti — rus", Settings{}.nutqTili == NutqTili::Rus);
+
+    // Modellar (macOS'dagi `tests/test_model_tanlov.swift` bilan bir xil).
+    using S = std::wstring;
+    tekshir(L"model: rus va ingliz bitta fayl",
+            S(modelFayli(NutqTili::Rus)) == L"en-ru-uk.tzf" &&
+                S(modelFayli(NutqTili::Ingliz)) == L"en-ru-uk.tzf");
+    tekshir(L"model: oʻzbek alohida", S(modelFayli(NutqTili::Ozbek)) == L"uz.tzf");
+    tekshir(L"model: boʻsh natija xabari tilni aytadi",
+            tanilmadi(NutqTili::Rus) != tanilmadi(NutqTili::Ozbek) &&
+                tanilmadi(NutqTili::Rus) != tanilmadi(NutqTili::Ingliz));
+    tekshir(L"model: til kodlari",
+            std::string(modelTilKodi(NutqTili::Rus)) == "ru" &&
+                std::string(modelTilKodi(NutqTili::Ingliz)) == "en" &&
+                std::string(modelTilKodi(NutqTili::Ozbek)) == "uz-Latin-Russian");
+
+    // Apostrof uslubi tilga bogʻliq (macOS'dagi `Prefs.apostrof`): oʻzbek
+    // meʼyori faqat oʻzbek nutqida, rus/ingliz matnida hamma variant ASCII.
+    Settings s;
+    s.nutqTili = NutqTili::Ozbek;
+    s.oddiyApostrof = false;
+    tekshir(L"apostrof: oʻzbek — standart", apostrofUslubi(s) == Apostrof::Standart);
+    s.oddiyApostrof = true;
+    tekshir(L"apostrof: oʻzbek + oddiy", apostrofUslubi(s) == Apostrof::Oddiy);
+    s.oddiyApostrof = false;
+    s.nutqTili = NutqTili::Ingliz;
+    tekshir(L"apostrof: ingliz — doim oddiy", apostrofUslubi(s) == Apostrof::Oddiy);
+    tekshir(L"apostrof: ingliz matni buzilmaydi",
+            matnniTayyorla(L"I don’t know", apostrofUslubi(s)) == L"I don't know");
+    s.nutqTili = NutqTili::Rus;
+    tekshir(L"apostrof: rus — doim oddiy", apostrofUslubi(s) == Apostrof::Oddiy);
+    s.nutqTili = NutqTili::Ozbek;
+    tekshir(L"apostrof: oʻzbek matni meʼyorlanadi",
+            matnniTayyorla(L"o'zbek", apostrofUslubi(s)) == L"oʻzbek");
+}
+
+// Interfeys tili (`ui_tili.h`) — macOS'dagi `UITili.tizimdan` testlari
+// (`tests/test_model_tanlov.swift`) bilan bir xil holatlar va yana Windows
+// tilidagi koʻrinishlar.
+void uiTiliTestlari() {
+    tekshir(L"ui tili: rus", uiTiliTizimdan({L"ru-RU"}) == UITili::Rus);
+    tekshir(L"ui tili: oʻzbek → rus", uiTiliTizimdan({L"uz-Latn-UZ", L"en-US"}) == UITili::Rus);
+    tekshir(L"ui tili: ingliz", uiTiliTizimdan({L"en-US", L"ru-RU"}) == UITili::Ingliz);
+    tekshir(L"ui tili: nemis → ingliz", uiTiliTizimdan({L"de-DE"}) == UITili::Ingliz);
+    tekshir(L"ui tili: nemis, keyin rus → rus", uiTiliTizimdan({L"de-DE", L"ru"}) == UITili::Rus);
+    tekshir(L"ui tili: boʻsh → ingliz", uiTiliTizimdan({}) == UITili::Ingliz);
+    for (const wchar_t* t : {L"uk-UA", L"be-BY", L"kk-KZ", L"ky-KG", L"tg-Cyrl-TJ", L"az-Latn-AZ",
+                             L"hy-AM", L"ka-GE", L"tk-TM", L"uz-Cyrl-UZ"}) {
+        tekshir(std::wstring(L"ui tili: MDH → rus (") + t + L")",
+                uiTiliTizimdan({t}) == UITili::Rus);
+    }
+    tekshir(L"ui tili: katta harf va _", uiTiliTizimdan({L"RU_ru"}) == UITili::Rus);
+    tekshir(L"ui tili: fransuz → ingliz", uiTiliTizimdan({L"fr-FR", L"es-ES"}) == UITili::Ingliz);
+
+    // Sozlamalar faylidagi `ui.tili=` kodi.
+    for (UITili t : {UITili::Tizim, UITili::Rus, UITili::Ingliz}) {
+        tekshir(std::wstring(L"ui tili kodi: ") + uiTiliKodi(t), uiTiliKoddan(uiTiliKodi(t)) == t);
+    }
+    tekshir(L"ui tili kodi: nomaʼlum — tizim",
+            uiTiliKoddan(L"uz") == UITili::Tizim && uiTiliKoddan(L"") == UITili::Tizim);
+    tekshir(L"ui tili: Settings standarti — tizim", Settings{}.uiTili == UITili::Tizim);
+
+    // `tr` — qoʻyilgan tilga qarab.
+    joriyUITiliniQoy(UITili::Ingliz);
+    tekshir(L"tr: ingliz", std::wstring(tr(L"Настройки", L"Settings")) == L"Settings");
+    joriyUITiliniQoy(UITili::Rus);
+    tekshir(L"tr: rus", std::wstring(tr(L"Настройки", L"Settings")) == L"Настройки");
+}
+
+}  // namespace
+
 void sozlamaTestlari() {
-    // Birinchi ishga tushish: oyna ochilganda nusxa olindi (ID hali yoʻq),
-    // shu orada statistika ID yasab faylga yozdi, keyin «Saqlash» bosildi.
+    // Oyna ochilganda nusxa olindi, shu orada boshqa modul faylga yozdi,
+    // keyin «Saqlash» bosildi.
     Settings oyna;  // ochilgandagi nusxa
     oyna.vkCode = 'K';
     oyna.modifiers = 3;
@@ -21,45 +112,26 @@ void sozlamaTestlari() {
     oyna.micDeviceName = L"USB mikrofon";
     oyna.insertMode = InsertMode::Type;
     oyna.autoStart = false;
-    oyna.useGpu = false;
     oyna.oddiyApostrof = true;
     oyna.llmProvayder = "openai";
     oyna.llmBaseURL = L"https://x";
     oyna.llmModel = L"m";
     oyna.diagnostikaTugash = 1791086400;
+    oyna.nutqTili = NutqTili::Ingliz;
+    oyna.lugat = L"Улугбек, Voxly";
+    oyna.uiTili = UITili::Ingliz;
 
     Settings fayl;  // diskdagi, boshqa modullar yozgan
-    fayl.ornatmaId = L"0123456789abcdef0123456789abcdef";
-    fayl.oxirgiTekshiruv = 1791000000;
-    fayl.yangilanishYopildi = L"1.2.0";
-    fayl.tarjimaManba = "rus_Cyrl";
-    fayl.tarjimaMaqsad = "eng_Latn";
     fayl.didOnboard = true;
     fayl.idleUnloadSeconds = 60;
-    fayl.yangilanishMuvaffaqiyat = 1790990000;
-    fayl.yangilanishChelak = 42;
-    fayl.majburiyMin = L"1.2.1";
-    fayl.majburiyMuhlat = 48;
-    fayl.majburiyKorilgan = 1790900000;
-    fayl.kutilganVersiya = L"1.2.1";
-    fayl.yangilanishKanali = L"sinov";
 
     const Settings r = sozlamaOynasidan(fayl, oyna);
-    tekshir(L"sozlama: ID saqlanadi", r.ornatmaId == fayl.ornatmaId);
-    tekshir(L"sozlama: tekshiruv vaqti saqlanadi", r.oxirgiTekshiruv == 1791000000);
-    tekshir(L"sozlama: yopilgan banner saqlanadi", r.yangilanishYopildi == L"1.2.0");
-    tekshir(L"sozlama: tarjima tillari saqlanadi",
-            r.tarjimaManba == "rus_Cyrl" && r.tarjimaMaqsad == "eng_Latn");
     tekshir(L"sozlama: onboarding belgisi saqlanadi", r.didOnboard);
     tekshir(L"sozlama: boʻsh turish vaqti saqlanadi", r.idleUnloadSeconds == 60);
-    // Yangilovchi yozgan holat (S8/S9) — oyna uni hech qachon eskisiga qaytarmasin:
-    // majburiy muhlat boshidan boshlanib qolardi.
-    tekshir(L"sozlama: yangilanish holati saqlanadi",
-            r.yangilanishMuvaffaqiyat == 1790990000 && r.yangilanishChelak == 42 &&
-                r.majburiyMin == L"1.2.1" && r.majburiyMuhlat == 48 &&
-                r.majburiyKorilgan == 1790900000 && r.kutilganVersiya == L"1.2.1" &&
-                r.yangilanishKanali == L"sinov");
     tekshir(L"sozlama: diagnostika oynadan", r.diagnostikaTugash == 1791086400);
+    tekshir(L"sozlama: nutq tili oynadan", r.nutqTili == NutqTili::Ingliz);
+    tekshir(L"sozlama: lugʻat oynadan", r.lugat == L"Улугбек, Voxly");
+    tekshir(L"sozlama: interfeys tili oynadan", r.uiTili == UITili::Ingliz);
 
     // Diagnostika muddati (macOS'dagi log siyosati testlari bilan bir xil holatlar).
     const long long h = 1791000000;
@@ -73,6 +145,9 @@ void sozlamaTestlari() {
     tekshir(L"sozlama: oyna maydonlari qoʻllanadi",
             r.vkCode == 'K' && r.modifiers == 3 && r.hotkeyLabel == L"K" &&
                 r.micDeviceId == L"{mic}" && r.micDeviceName == L"USB mikrofon" &&
-                r.insertMode == InsertMode::Type && !r.autoStart && !r.useGpu && r.oddiyApostrof &&
+                r.insertMode == InsertMode::Type && !r.autoStart && r.oddiyApostrof &&
                 r.llmProvayder == "openai" && r.llmBaseURL == L"https://x" && r.llmModel == L"m");
+
+    nutqTiliTestlari();
+    uiTiliTestlari();
 }

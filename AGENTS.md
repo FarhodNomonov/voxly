@@ -1,5 +1,20 @@
 # AGENTS.md
 
+> **Voxly 1.3 (2026-12-26): both platforms moved from whisper.cpp to tinyasr.** Everything below
+> about `whisper_bridge`, `nutq_bolaklari`, Vulkan/Metal backends, ggml DLLs, model lookup/download
+> and whisper parameters describes 1.2 and is kept as history (the old bridge now lives in
+> `scripts/stt-baho/harness/`). Today: `src/nutq.swift` (macOS, `Nutq`) and `win/core/engine.cpp`
+> (Windows, `Engine`) run one serial queue over the **shared** `src/nutq_bridge.c` (load, dictation,
+> files) → `src/nutq_matn.c` (pure C: JSON → text, Uzbek spelling, personal dictionary; tested in
+> `tests/test_nutq_matn.swift` and `win/tests/test_nutq.cpp`). Measured constants (padding 300 ms,
+> beam 4, dictionary strength 2.0) carry their numbers in comments — re-measure with
+> `scripts/nutq-sinov.sh` before changing them. Models ship with the app: macOS bundle resources,
+> Windows `models\` next to `Voxly.exe` (a single static exe, no DLLs). Pins and the one-line engine
+> patch are in `scripts/bogliqliklar.{env,sh}`. Never run `git ls-tree -l` or `git log -p` inside
+> `tinyasr/`: it is a blob-less clone and would download every model (~850 MB). `win/build.ps1`
+> (MSVC) still targets whisper.cpp and stops with an error. The project licence is GPL-3.0-or-later;
+> `LICENSE.Kotib-MIT` must stay.
+
 Uzbek speech-to-text dictation app for **macOS and Windows**. Both products are named
 **Kotib** as of 1.1.0 (was *Audio-Matnga*). The bundle id stays `com.rubaistt.dictation`
 forever — TCC grants hang off it. Same model, same inference parameters, same design,
@@ -29,8 +44,8 @@ needed, copies the sources over SSH and brings back **one** universal
 `dist/Kotib-<v>-win-setup.exe`: it carries both the x64 and the ARM64 binaries
 (`Check: IsArm64` picks at install time) plus the speech model, mirroring the
 macOS `.pkg`. The translation model stays out — the app downloads it on demand.
-The wizard is Uzbek (`win/installer/Uzbek.isl` — Inno ships no Uzbek
-translation). Every run also produces `dist/Kotib-<v>-win-yangilash.exe` (`/DYangilash`,
+The wizard is English or Russian (Inno's own message files; the old Uzbek
+`Uzbek.isl` was dropped in Voxly, whose UI is Russian/English). Every run also produces `dist/Kotib-<v>-win-yangilash.exe` (`/DYangilash`,
 no model, ~21 MB) — the auto-update package `reliz.sh win` signs.
 
 **Per-user since 1.2 (S7).** `PrivilegesRequired=lowest`: the app lives in
@@ -98,10 +113,12 @@ silent uninstall run from SSH leaves `unins000.exe` behind, and the next install
 creates `unins001.*`. A second local user needs `SeBatchLogonRight` to run a scheduled
 task, and `Start-Process -Credential` from SSH fails with 0xC0000142.
 
-`win/core/whisper_bridge.c` is a near-verbatim copy of `src/whisper_bridge.c` — keep the
-inference parameters (language `uz`, beam size 5, `no_speech_thold 0.25`) identical in both
-so the two platforms produce the same output. **`./win/tests/mac/parametr-tekshir.sh`
-enforces this**: it extracts every `p.<field> = …` line from both files and diffs them.
+`src/whisper_bridge.c` is shared: the Windows build compiles the same file (Windows-only
+helpers — backend DLL loading, UTF-16 model/VAD paths — sit under `#ifdef _WIN32`), so the
+inference parameters (beam size 5, `no_speech_thold 0.25`, adaptive `audio_ctx`, loop guard)
+are identical by construction. **`./win/tests/mac/parametr-tekshir.sh`** checks that no copy
+reappears in `win/core/`, that no `p.`/`vp.` parameter is set inside a platform block, and
+that the speech-model catalog matches `win/core/model_tanlov.h`.
 The files are *not* byte-for-byte identical — the Windows side additionally has
 `rubai_load_ex` (CPU fallback) and `ggml_backend_load_all()` (DLL backends) — but the
 parameters are, and that is what changes the output. Since 1.2 (S10/A5) **both** record an
@@ -113,8 +130,7 @@ compiled pipeline, dozens to hundreds per model load. Keep those helpers identic
 macOS additionally has
 `rubai_transcribe_segments`, used by Studio to get per-segment timestamps; it shares
 every inference parameter with `rubai_transcribe` except one deliberate difference,
-`no_timestamps` (see S12 below). **Both platforms now have it** (`src/whisper_bridge.c` and
-`win/core/whisper_bridge.c`) and it must stay identical too.
+`no_timestamps` (see S12 below). Both platforms use it from the shared `src/whisper_bridge.c`.
 
 **S12 — Silero VAD chunking (1.2).** Measured, not guessed (`.stt-baho/s12`, FLEURS
 10 × ~120 s + 50 short clips + 20 non-speech files, two runs each): this fine-tuned model
@@ -142,9 +158,8 @@ from 78 % to 67 %. The loops the fallback cannot break are collapsed in text by
 ≥ 4 times in a row → once; text without such a run is returned untouched). Caveat: whisper.cpp
 seeds decoder 0's RNG only at state creation, so a fallback segment may depend on earlier
 calls in the session. Without the VAD
-file both bridges fall back to the 1.1 path. `parametr-tekshir.sh` now also diffs the `vp.`
-lines and the whole «Ovozni boʻlaklash» section **word for word**, and `nutq_bolaklari.{c,h}`
-byte for byte; the grouping is unit-tested in `win/tests/test_nutq.cpp`.
+file both bridges fall back to the 1.1 path. The VAD code and `nutq_bolaklari.{c,h}` are shared
+files in `src/`; the grouping is unit-tested in `win/tests/test_nutq.cpp`.
 Windows confirmed in the VM (2026-10-08, `rubai-cli`, CPU under `GGML_BACKEND_DL`): the same
 10 long files give WER 7.56 % vs macOS 7.83 % with the same normaliser
 (`scripts/stt-baho/score.py`; 6 files differ by a few words — CPU vs Metal float
@@ -383,8 +398,8 @@ does not fix it — the VM has to be stopped and started**, so that a new QEMU
 process comes up.
 
 `.cmd` files are stored **CRLF** (`.gitattributes`): with LF only, cmd.exe cuts the
-script mid-line (`jfk.wav` becomes `k.wav`). `installer/rubai.iss` and `Uzbek.isl`
-need a **UTF-8 BOM** — without it Inno reads them in the system ANSI code page and
+script mid-line (`jfk.wav` becomes `k.wav`). `installer/rubai.iss`
+needs a **UTF-8 BOM** — without it Inno reads them in the system ANSI code page and
 `ʻ` degrades to a plain `'`. When editing any `eol=crlf` file (`.iss`, `.rc`, `.ps1`,
 `.cmd`, `.manifest`) with a script, preserve the endings — Python's `read_text`/
 `write_text` silently turn CRLF into LF (use `newline=""`). Git still commits it

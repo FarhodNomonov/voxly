@@ -4,6 +4,8 @@
 
 #include "settings_window_ichki.h"
 
+#include "../core/versiya.h"
+
 namespace rubai {
 
 namespace {
@@ -95,15 +97,9 @@ LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case kIdMic:
                     if (HIWORD(wp) == CBN_SELCHANGE) d->updateMicWarning();
                     return 0;
-                case kIdDonate: d->donate.show(d->instance, hwnd); return 0;
                 case kIdLog:
                     ShellExecuteW(nullptr, L"open", logPath().c_str(), nullptr, nullptr,
                                   SW_SHOWNORMAL);
-                    return 0;
-                case kIdYangilanishTugma:
-                    // Bu amal, sozlama emas — «Saqlash» ni kutmaydi.
-                    if (d->yangilanishBosildi) d->yangilanishBosildi();
-                    d->yangilanishQatori();
                     return 0;
                 case kIdQoshimcha:
                     d->qoshimchaOchiq = !d->qoshimchaOchiq;
@@ -125,10 +121,12 @@ LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             d->llmSoravKetyapti = false;
             if (r->empty()) {
                 d->maydonQoy(kIdModelHolati,
-                             L"Bu provayder model roʻyxatini bermaydi — nomni qoʻlda yozing");
+                             tr(L"Провайдер не даёт список моделей — введите название",
+                                L"This provider doesn't list models — type the name"));
             } else {
                 d->modellarniKorsat(*r);
-                d->maydonQoy(kIdModelHolati, std::to_wstring(r->size()) + L" ta model");
+                d->maydonQoy(kIdModelHolati, tr(L"Моделей: " + std::to_wstring(r->size()),
+                                                std::to_wstring(r->size()) + L" models"));
             }
             return 0;
         }
@@ -141,33 +139,15 @@ LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        // Donat tugmasini oʻzimiz chizamiz — Windows'ning standart tugmasi
-        // rang qabul qilmaydi, bu esa ajralib turishi kerak.
-        case WM_DRAWITEM: {
-            auto* di = (DRAWITEMSTRUCT*)lp;
-            if (!d || di->CtlID != kIdDonate) break;
-
-            const bool pressed = (di->itemState & ODS_SELECTED) != 0;
-            const bool focused = (di->itemState & ODS_FOCUS) != 0;
-
-            HBRUSH b = CreateSolidBrush(pressed ? kDonateBgHover : kDonateBg);
-            FillRect(di->hDC, &di->rcItem, b);
-            DeleteObject(b);
-
-            if (focused) {
-                RECT f = di->rcItem;
-                InflateRect(&f, -3, -3);
-                DrawFocusRect(di->hDC, &f);
+        // «Haqida» qatoridagi havola (SysLink): sichqoncha yoki Enter.
+        case WM_NOTIFY: {
+            auto* n = reinterpret_cast<NMHDR*>(lp);
+            if (!d || n->idFrom != static_cast<UINT_PTR>(kIdHaqida)) break;
+            if (n->code == NM_CLICK || n->code == NM_RETURN) {
+                ShellExecuteW(nullptr, L"open", kMuallifSayti, nullptr, nullptr, SW_SHOWNORMAL);
+                return 0;
             }
-
-            SetBkMode(di->hDC, TRANSPARENT);
-            SetTextColor(di->hDC, RGB(255, 255, 255));
-            HFONT old = (HFONT)SelectObject(di->hDC, d->font);
-            wchar_t text[64] = {};
-            GetWindowTextW(di->hwndItem, text, 64);
-            DrawTextW(di->hDC, text, -1, &di->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            SelectObject(di->hDC, old);
-            return TRUE;
+            break;
         }
 
         case WM_VSCROLL: {
@@ -213,6 +193,9 @@ LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode(hdc, TRANSPARENT);
             if (d && (HWND)lp == d->ctrl(kIdMicWarning)) {
                 SetTextColor(hdc, RGB(176, 92, 0));  // ogohlantirish — toʻq sariq
+            } else if (d && ((HWND)lp == d->ctrl(kIdAsosi) || (HWND)lp == d->ctrl(kIdUITiliIzoh) ||
+                             (HWND)lp == d->ctrl(kIdLugatIzoh))) {
+                SetTextColor(hdc, GetSysColor(COLOR_GRAYTEXT));  // atributsiya — xira
             }
             return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
         }
@@ -236,38 +219,83 @@ void SettingsWindow::Impl::build() {
         return c;
     };
 
+    // Matnlar — macOS'dagi `sozlamalar_view.swift` bilan bir xil soʻzlar.
+    // Kengliklar rus va ingliz matnining UZUNROGʻIGA qarab (Segoe UI 13 px:
+    // ~7 px/belgi): rus matni koʻpincha oʻzbekchadan uzunroq.
+
     // --- Diktovka tugmasi
-    add(L"STATIC", L"Diktovka tugmasi", 0, 24, 20, 200, 18, -1);
-    add(HOTKEY_CLASSW, L"", 0, 24, 42, 200, 26, kIdHotkey);
-    add(L"BUTTON", L"Standart (Ctrl+Alt+D)", BS_PUSHBUTTON, 236, 42, 190, 26, kIdReset);
-    add(L"STATIC", L"Kamida bitta modifikator (Ctrl, Alt, Shift) kerak.", 0, 24, 72, 400, 20, -1);
+    add(L"STATIC", tr(L"Клавиша диктовки", L"Dictation shortcut"), 0, 24, 20, 300, 18, -1);
+    add(HOTKEY_CLASSW, L"", 0, 24, 42, 180, 26, kIdHotkey);
+    add(L"BUTTON", tr(L"По умолчанию (Ctrl+Alt+D)", L"Default (Ctrl+Alt+D)"), BS_PUSHBUTTON, 212,
+        42, 214, 26, kIdReset);
+    add(L"STATIC",
+        tr(L"Нужен хотя бы один модификатор: Ctrl, Alt или Shift.",
+           L"Use at least one modifier: Ctrl, Alt or Shift."),
+        0, 24, 72, 402, 20, -1);
 
     // --- Mikrofon
-    add(L"STATIC", L"Mikrofon", 0, 24, 106, 200, 18, -1);
+    add(L"STATIC", tr(L"Микрофон", L"Microphone"), 0, 24, 106, 300, 18, -1);
     add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 24, 128, 402, 200, kIdMic);
     add(L"STATIC", L"", SS_LEFT, 24, 160, 402, 52, kIdMicWarning);
 
+    // --- Nutq tili (macOS'dagi `qurNutqTili`). Til nomlari — har biri oʻz
+    // tilida, interfeys tilidan qatʼi nazar: oʻzbek foydalanuvchi rus yoki
+    // ingliz interfeysida ham «Oʻzbekcha» ni darhol topsin.
+    // Tartib `NutqTili` bilan bir xil (ruyxat indeksi = enum qiymati).
+    add(L"STATIC", tr(L"Язык речи", L"Speech language"), 0, 24, 218, 300, 18, -1);
+    HWND til = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 24, 240, 180, 120, kIdNutqTili);
+    SendMessageW(til, CB_ADDSTRING, 0, (LPARAM)L"Русский");
+    SendMessageW(til, CB_ADDSTRING, 0, (LPARAM)L"English");
+    SendMessageW(til, CB_ADDSTRING, 0, (LPARAM)L"Oʻzbekcha");
+
+    // --- Ismlar va atamalar (macOS'dagi `qurLugat`): dvigatel ularni shu
+    // imloda yozadi.
+    add(L"STATIC", tr(L"Имена и слова", L"Names and words"), 0, 24, 274, 300, 18, -1);
+    add(L"EDIT", L"", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 24, 296, 402, 24, kIdLugat);
+    add(L"STATIC",
+        tr(L"Через запятую. Voxly узнает их в речи и напишет именно так.",
+           L"Comma-separated. Voxly will spell them exactly like this."),
+        SS_LEFT, 24, 324, 402, 18, kIdLugatIzoh);
+
+    // --- Interfeys tili (macOS'dagi `qurUITili`). Tartib `UITili` bilan bir
+    // xil. Til ishga tushishda bir marta aniqlanadi — oʻzgarsa saqlashda
+    // qayta ishga tushirish taklif qilinadi (`save`).
+    add(L"STATIC", tr(L"Язык интерфейса", L"App language"), 0, 24, 358, 300, 18, -1);
+    HWND ui = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 24, 380, 180, 120, kIdUITili);
+    SendMessageW(ui, CB_ADDSTRING, 0, (LPARAM)tr(L"Как в системе", L"System default"));
+    SendMessageW(ui, CB_ADDSTRING, 0, (LPARAM)L"Русский");
+    SendMessageW(ui, CB_ADDSTRING, 0, (LPARAM)L"English");
+    add(L"STATIC", tr(L"Сменится после перезапуска", L"Applies after a restart"), SS_LEFT, 212, 384,
+        214, 18, kIdUITiliIzoh);
+
     // --- Matn kiritish usuli
-    add(L"STATIC", L"Matn kiritish usuli", 0, 24, 218, 200, 18, -1);
+    add(L"STATIC", tr(L"Способ ввода текста", L"Text input method"), 0, 24, 414, 300, 18, -1);
     HWND mode =
-        add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 24, 240, 402, 120, kIdInsertMode);
+        add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 24, 436, 402, 120, kIdInsertMode);
     SendMessageW(mode, CB_ADDSTRING, 0,
-                 (LPARAM)L"Tez (clipboard orqali qoʻyish) — tavsiya etiladi");
+                 (LPARAM)tr(L"Быстро (вставка через буфер обмена) — рекомендуется",
+                            L"Fast (paste via clipboard) — recommended"));
     SendMessageW(mode, CB_ADDSTRING, 0,
-                 (LPARAM)L"Sekin (belgima-belgi yozish) — qoʻyish ishlamasa");
+                 (LPARAM)tr(L"Медленно (ввод по символу) — если вставка не работает",
+                            L"Slow (type character by character) — if pasting fails"));
 
     // --- Bayroqlar
-    add(L"BUTTON", L"Kompyuter yonganda ishga tushsin", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 278, 402,
-        22, kIdAutoStart);
-    add(L"BUTTON", L"Videokartadan foydalanish (tezroq)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 304,
-        402, 22, kIdUseGpu);
+    add(L"BUTTON", tr(L"Запускать при входе в систему", L"Open at login"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, 24, 474, 402, 22, kIdAutoStart);
 
-    // --- Yangilanishlar (S8). Holat va tugma `yangilovchi.h` dan keladi:
-    // «Kotib 1.2.0 · oxirgi tekshiruv: …» / «… yuklanmoqda 45 %» / «… tayyor».
-    // Matn ikki qatorga sigʻadi — sana va versiya uzun boʻlishi mumkin.
-    add(L"STATIC", L"", SS_LEFT, 24, 336, 270, 34, kIdYangilanishHolati);
-    add(L"BUTTON", L"Hozir tekshirish", BS_PUSHBUTTON | WS_TABSTOP, 306, 336, 120, 26,
-        kIdYangilanishTugma);
+    // --- Haqida: versiya va muallif (havola), ostida asl loyiha atributsiyasi
+    // — macOS'dagi `qurMuallif` bilan bir xil matn. Avto-yangilanish qatori
+    // turgan joyda. Kotib muallifi MIT litsenziyasi talabi bilan
+    // koʻrsatiladi — olib tashlamang.
+    const std::wstring haqida = L"Voxly " + joriyVersiya() + L" \x00B7 <a href=\"" + kMuallifSayti +
+                                L"\">" + tr(L"Фарход Номонов", L"Farkhod Nomonov") + L"</a>";
+    add(WC_LINK, haqida.c_str(), WS_TABSTOP, 24, 504, 402, 18, kIdHaqida);
+    if (HWND asosi = add(L"STATIC",
+                         tr(L"Основано на Kotib (Muhammad Mirqobilov, MIT)",
+                            L"Based on Kotib by Muhammad Mirqobilov (MIT)"),
+                         SS_LEFT, 24, 524, 402, 16, kIdAsosi)) {
+        SendMessageW(asosi, WM_SETFONT, (WPARAM)kichikFont, TRUE);
+    }
 
     // --- «Qoʻshimcha sozlamalar» ochilishi
     //
@@ -276,38 +304,29 @@ void SettingsWindow::Impl::build() {
     // Uchburchak (▾/▴) — macOS'dagi ⌄/⌃ oʻrniga. Segoe UI'da U+2303/2304
     // yoʻq va Windows ularni boshqa shriftdan oladi: natijada ingliz
     // klaviaturasidagi «^» kabi ingichka belgi chiqadi.
-    add(L"BUTTON", L"Qoʻshimcha sozlamalar  ▾", BS_PUSHBUTTON | BS_FLAT | WS_TABSTOP, 24, 378, 200,
-        26, kIdQoshimcha);
+    add(L"BUTTON", tr(L"Дополнительно  ▾", L"Advanced  ▾"), BS_PUSHBUTTON | BS_FLAT | WS_TABSTOP,
+        24, 548, 200, 26, kIdQoshimcha);
 
     // Oddiy ASCII apostrof. Sukut boʻyicha oʻchiq — oʻzbek lotin meʼyori
     // ʻ va ʼ ni talab qiladi (macOS'da `Prefs.apostrof`).
-    add(L"BUTTON", L"Oddiy apostrof (') ishlatish", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 416, 402, 22,
-        kIdApostrof);
-
-    // Anonim statistika — OSHKORALIK yozuvi (toggle YOʻQ, doim yoqiq).
-    // Yigʻish yashirin emas: bu yerda nima yuborilishi ochiq aytiladi va
-    // maxfiylik siyosatiga havola beriladi. Nima yuborilishi
-    // `core/statistika.h` da yozilgan.
-    add(L"STATIC", L"Anonim ishlash statistikasi", 0, 24, 442, 402, 22, kIdStatistika);
-    add(L"STATIC",
-        L"Ilovani yaxshilash uchun anonim maʼlumot yuboriladi: ilova va tizim "
-        L"versiyasi, qurilma turi (protsessor, xotira, videokarta), hamda har "
-        L"transkripsiya/tarjima uchun tezlik va davomiylik. Ovoz, matn va nima "
-        L"yozganingiz HECH QACHON yuborilmaydi. Batafsil: uzb.mirqobilov.com/maxfiylik",
-        0, 42, 464, 384, 44, kIdStatistikaIzoh);
+    add(L"BUTTON", tr(L"Простой апостроф (') в узбекском", L"Plain apostrophe (') for Uzbek"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, 24, 586, 402, 22, kIdApostrof);
 
     // --- Sunʼiy intellekt (ixtiyoriy)
     //
     // Ilova hech qanday kalit bilan kelmaydi va busiz toʻliq ishlaydi.
     // Kalit foydalanuvchining oʻzi kiritadi va Credential Manager'da
     // saqlanadi (`llm.h`), logga hech qachon tushmaydi.
-    add(L"STATIC", L"Sunʼiy intellekt (ixtiyoriy)", 0, 24, 518, 300, 18, kIdAiSarlavha);
-    add(L"STATIC", L"Kalit qoʻshsangiz, matnni tozalash va xulosa qilish qoʻshiladi.", 0, 24, 538,
-        402, 20, kIdAiIzoh);
+    add(L"STATIC", tr(L"Искусственный интеллект (по желанию)", L"AI (optional)"), 0, 24, 612, 402,
+        18, kIdAiSarlavha);
+    add(L"STATIC",
+        tr(L"С ключом API появятся чистка текста и краткое изложение.",
+           L"Add your API key to get text cleanup and summaries."),
+        0, 24, 632, 402, 20, kIdAiIzoh);
 
-    HWND prov = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 24, 560, 180, 240,
+    HWND prov = add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 24, 654, 180, 240,
                     kIdProvayder);
-    SendMessageW(prov, CB_ADDSTRING, 0, (LPARAM)L"— tanlanmagan —");
+    SendMessageW(prov, CB_ADDSTRING, 0, (LPARAM)tr(L"— не выбран —", L"— none —"));
     for (const auto& pv : provayderlar()) {
         SendMessageW(prov, CB_ADDSTRING, 0, (LPARAM)pv.nom.c_str());
     }
@@ -316,70 +335,53 @@ void SettingsWindow::Impl::build() {
     // kalitning oʻzi baribir Credential Manager'da shifrlanadi.
     // Maydonlarda yorliq yoʻq, shuning uchun ishora matni (cue banner)
     // qoʻyiladi — macOS'da bu `placeholderString`.
-    add(L"EDIT", L"", ES_AUTOHSCROLL | ES_PASSWORD | WS_BORDER | WS_TABSTOP, 212, 560, 214, 24,
+    add(L"EDIT", L"", ES_AUTOHSCROLL | ES_PASSWORD | WS_BORDER | WS_TABSTOP, 212, 654, 214, 24,
         kIdKalit);
 
     // Base URL faqat «Boshqa (custom)» provayderda kerak — qolganlarida
     // manzil presetdan keladi va uni koʻrsatish faqat chalgʻitadi.
-    add(L"EDIT", L"", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 24, 590, 402, 24, kIdBaseURL);
+    add(L"EDIT", L"", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 24, 684, 402, 24, kIdBaseURL);
 
     // Model — tahrirlanadigan roʻyxat (CBS_DROPDOWN), oddiy tanlagich emas:
     //  1. OpenRouter 400 ga yaqin model qaytaradi;
     //  2. provayderda `/models` boʻlmasa nom qoʻlda yoziladi — boshi berk
     //     koʻcha hech qachon boʻlmaydi.
-    add(L"STATIC", L"Model", 0, 24, 626, 60, 18, kIdModelYozuv);
-    add(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, 84, 622, 230,
+    add(L"STATIC", tr(L"Модель", L"Model"), 0, 24, 720, 60, 18, kIdModelYozuv);
+    add(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, 84, 716, 230,
         260, kIdModel);
-    add(L"BUTTON", L"Yangilash", BS_PUSHBUTTON | WS_TABSTOP, 322, 622, 104, 26, kIdModelYangila);
-    add(L"STATIC", L"", 0, 24, 654, 402, 18, kIdModelHolati);
+    add(L"BUTTON", tr(L"Обновить", L"Refresh"), BS_PUSHBUTTON | WS_TABSTOP, 322, 716, 104, 26,
+        kIdModelYangila);
+    add(L"STATIC", L"", 0, 24, 748, 402, 18, kIdModelHolati);
 
-    add(L"BUTTON", L"Ulanishni tekshirish", BS_PUSHBUTTON | WS_TABSTOP, 24, 676, 160, 26,
-        kIdTekshir);
-    add(L"STATIC", L"", 0, 192, 680, 234, 18, kIdTekshirNatija);
+    add(L"BUTTON", tr(L"Проверить подключение", L"Test connection"), BS_PUSHBUTTON | WS_TABSTOP, 24,
+        770, 180, 26, kIdTekshir);
+    add(L"STATIC", L"", 0, 212, 774, 214, 18, kIdTekshirNatija);
 
     // Diagnostika rejimi (G1): logda matn faqat shu yoqiq boʻlsa, 24 soatgacha.
-    add(L"BUTTON", L"Diagnostika rejimi (24 soat): diktovka matni ham logga yoziladi",
-        BS_AUTOCHECKBOX | WS_TABSTOP, 24, 710, 402, 22, kIdDiagnostika);
-    add(L"BUTTON", L"Log faylini ochish…", BS_PUSHBUTTON | WS_TABSTOP, 24, 738, 150, 30, kIdLog);
+    add(L"BUTTON",
+        tr(L"Режим диагностики (24 ч): текст диктовок в логе",
+           L"Diagnostic mode (24 h): dictated text goes to the log"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, 24, 804, 402, 22, kIdDiagnostika);
+    add(L"BUTTON", tr(L"Открыть лог…", L"Open log file…"), BS_PUSHBUTTON | WS_TABSTOP, 24, 832, 150,
+        30, kIdLog);
 
-    // --- Donat tugmasi
-    //
-    // Ataylab chapda, Saqlash/Bekor qilishdan uzoqda — tasodifan bosilmasin.
-    // Rangi bilan ajralib turadi (BS_OWNERDRAW orqali oʻzimiz chizamiz),
-    // lekin oʻlchami kichik va hech narsani toʻsmaydi.
-    // Donat va pastki tugmalar — ular oʻrni qoʻshimcha boʻlim ochilganda
-    // pastga suriladi (`joylashuvniYangila`).
-    add(L"BUTTON", L"\x2665  Donat qilish", BS_OWNERDRAW | WS_TABSTOP, 24, 0, 132, 30, kIdDonate);
-    add(L"BUTTON", L"Saqlash", BS_DEFPUSHBUTTON | WS_TABSTOP, 236, 0, 92, 30, kIdSave);
-    add(L"BUTTON", L"Bekor qilish", BS_PUSHBUTTON | WS_TABSTOP, 334, 0, 92, 30, kIdCancel);
+    // --- Pastki tugmalar — ular oʻrni qoʻshimcha boʻlim ochilganda pastga
+    // suriladi (`joylashuvniYangila`).
+    add(L"BUTTON", tr(L"Сохранить", L"Save"), BS_DEFPUSHBUTTON | WS_TABSTOP, 226, 0, 98, 30,
+        kIdSave);
+    add(L"BUTTON", tr(L"Отмена", L"Cancel"), BS_PUSHBUTTON | WS_TABSTOP, 328, 0, 98, 30, kIdCancel);
 
     // Ishora matnlari (macOS'dagi `placeholderString`).
-    SendMessageW(ctrl(kIdKalit), EM_SETCUEBANNER, TRUE, (LPARAM)L"API kalit");
+    SendMessageW(ctrl(kIdKalit), EM_SETCUEBANNER, TRUE, (LPARAM)tr(L"Ключ API", L"API key"));
     SendMessageW(ctrl(kIdBaseURL), EM_SETCUEBANNER, TRUE, (LPARAM)L"Base URL");
+    SendMessageW(ctrl(kIdLugat), EM_SETCUEBANNER, TRUE,
+                 (LPARAM)tr(L"Улугбек, Наманган, Claude Code", L"Ulugbek, Namangan, Claude Code"));
 
     joylashuvniYangila();
 }
 
 // Qoʻshimcha boʻlimni koʻrsatadi/yashiradi, pastki tugmalarni joyiga qoʻyadi
 // va oyna balandligini moslaydi.
-int SettingsWindow::Impl::matnBalandligi(HWND c, int kenglikDip) const {
-    if (!c) return 0;
-    wchar_t bufer[1024] = {};
-    GetWindowTextW(c, bufer, static_cast<int>(std::size(bufer)));
-    if (!bufer[0]) return 0;
-
-    HDC dc = GetDC(c);
-    if (!dc) return 0;
-    HFONT eski = static_cast<HFONT>(SelectObject(dc, font));
-    RECT r{0, 0, scale(kenglikDip), 0};
-    DrawTextW(dc, bufer, -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
-    SelectObject(dc, eski);
-    ReleaseDC(c, dc);
-
-    const float k = static_cast<float>(dpi) / 96.0f;
-    return static_cast<int>((r.bottom - r.top) / k) + 2;  // pastdan biroz joy
-}
-
 void SettingsWindow::Impl::joylashuvniYangila() {
     for (int id : kQoshimchaIdlar) {
         if (HWND c = ctrl(id)) ShowWindow(c, qoshimchaOchiq ? SW_SHOW : SW_HIDE);
@@ -387,8 +389,8 @@ void SettingsWindow::Impl::joylashuvniYangila() {
     // «Boshqa (custom)» boʻlmasa Base URL baribir yashirin qoladi.
     xosQatorniYangila();
 
-    SetWindowTextW(ctrl(kIdQoshimcha),
-                   qoshimchaOchiq ? L"Qoʻshimcha sozlamalar  ▴" : L"Qoʻshimcha sozlamalar  ▾");
+    SetWindowTextW(ctrl(kIdQoshimcha), qoshimchaOchiq ? tr(L"Дополнительно  ▴", L"Advanced  ▴")
+                                                      : tr(L"Дополнительно  ▾", L"Advanced  ▾"));
 
     // Boʻlim ochilib-yopilganda kontent boshiga qaytamiz: quyidagi
     // joylashuv surilmagan koordinatalarda hisoblanadi.
@@ -398,33 +400,19 @@ void SettingsWindow::Impl::joylashuvniYangila() {
     // koʻtariladi.
     const int siljish = ogohBalandligi - kMicOgohH;
 
-    // Statistika izohi haqiqatda necha qator boʻlishini oʻlchaymiz va
-    // undan pastdagilarni shunga qarab suramiz.
-    const int izohH = qoshimchaOchiq
-                          ? std::max(kStatIzohH, matnBalandligi(ctrl(kIdStatistikaIzoh), 384))
-                          : kStatIzohH;
-    const int izohSiljishi = izohH - kStatIzohH;
-
-    const int toliqBalandlik = (qoshimchaOchiq ? kWinHToliq : kWinH) + siljish + izohSiljishi;
+    const int toliqBalandlik = (qoshimchaOchiq ? kWinHToliq : kWinH) + siljish;
     const int pastQator = toliqBalandlik - 42;
 
     for (const Joy& j : joylar) {
         if (!j.h) continue;
         int y = j.y;
-        if (j.h == ctrl(kIdDonate) || j.h == ctrl(kIdSave) || j.h == ctrl(kIdCancel)) {
+        if (j.h == ctrl(kIdSave) || j.h == ctrl(kIdCancel)) {
             y = pastQator;
-        } else {
-            if (j.y >= kBolimBoshi) y += siljish;
-            if (j.y >= kAiBoshi) y += izohSiljishi;
+        } else if (j.y >= kBolimBoshi) {
+            y += siljish;
         }
         SetWindowPos(j.h, nullptr, scale(j.x), scale(y), 0, 0,
                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-
-    // Izohning oʻzini ham kerakli balandlikka kengaytiramiz.
-    if (HWND izoh = ctrl(kIdStatistikaIzoh)) {
-        SetWindowPos(izoh, nullptr, 0, 0, scale(384), scale(izohH),
-                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     kontentBalandligi = scale(toliqBalandlik);
@@ -501,18 +489,22 @@ void SettingsWindow::Impl::fillMics() {
 
     mics = listMicrophones();
 
-    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"(tizim standarti)");
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)tr(L"(системный)", L"(system default)"));
     int select = 0;
 
     for (size_t i = 0; i < mics.size(); i++) {
         std::wstring label = mics[i].name;
         switch (mics[i].kind) {
-            case MicKind::Loopback: label += L"   [mikrofon emas!]"; break;
-            case MicKind::Bluetooth: label += L"   [sifat past]"; break;
-            case MicKind::Virtual: label += L"   [virtual]"; break;
+            case MicKind::Loopback:
+                label += tr(L"   [не микрофон!]", L"   [not a microphone!]");
+                break;
+            case MicKind::Bluetooth:
+                label += tr(L"   [низкое качество]", L"   [low quality]");
+                break;
+            case MicKind::Virtual: label += tr(L"   [виртуальный]", L"   [virtual]"); break;
             default: break;
         }
-        if (mics[i].isDefault) label += L"   (standart)";
+        if (mics[i].isDefault) label += tr(L"   (по умолчанию)", L"   (default)");
         SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)label.c_str());
         if (!settings.micDeviceId.empty() && mics[i].id == settings.micDeviceId) {
             select = (int)i + 1;
@@ -533,7 +525,7 @@ void SettingsWindow::Impl::updateMicWarning() {
         // Standart qurilma xavfli boʻlishi mumkin — tekshiramiz.
         for (const auto& m : mics) {
             if (m.isDefault && m.kind != MicKind::Normal) {
-                text = L"Tizim standarti: " + m.name + L"\n" + m.warning();
+                text = tr(L"Системный: ", L"System default: ") + m.name + L"\n" + m.warning();
                 break;
             }
         }
@@ -544,6 +536,15 @@ void SettingsWindow::Impl::updateMicWarning() {
     if (yangiBalandlik != ogohBalandligi) {
         ogohBalandligi = yangiBalandlik;
         joylashuvniYangila();
+    }
+}
+
+NutqTili SettingsWindow::Impl::tanlanganTil() const {
+    switch (SendMessageW(ctrl(kIdNutqTili), CB_GETCURSEL, 0, 0)) {
+        case 0: return NutqTili::Rus;
+        case 1: return NutqTili::Ingliz;
+        case 2: return NutqTili::Ozbek;
+        default: return settings.nutqTili;
     }
 }
 
@@ -560,10 +561,13 @@ void SettingsWindow::Impl::save() {
         settings.hotkeyLabel = keyLabel(vk);
     } else {
         MessageBoxW(hwnd,
-                    L"Tugma saqlanmadi: kamida bitta modifikator\n"
-                    L"(Ctrl, Alt yoki Shift) va bitta tugma kerak.\n\n"
-                    L"Oldingi tugma oʻzgarishsiz qoldi.",
-                    L"Sozlamalar", MB_OK | MB_ICONWARNING);
+                    tr(L"Клавиша не сохранена: нужен хотя бы один модификатор\n"
+                       L"(Ctrl, Alt или Shift) и одна клавиша.\n\n"
+                       L"Прежняя клавиша осталась без изменений.",
+                       L"The shortcut wasn't saved: it needs at least one modifier\n"
+                       L"(Ctrl, Alt or Shift) and one key.\n\n"
+                       L"The previous shortcut still works."),
+                    tr(L"Настройки", L"Settings"), MB_OK | MB_ICONWARNING);
     }
 
     // --- Mikrofon
@@ -583,9 +587,15 @@ void SettingsWindow::Impl::save() {
 
     const bool autoStart = SendMessageW(ctrl(kIdAutoStart), BM_GETCHECK, 0, 0) == BST_CHECKED;
     settings.autoStart = autoStart;
-    // Statistika doim yoqiq — oʻchirish tugmasi yoʻq (oshkoralik yozuvi bilan).
-    settings.useGpu = SendMessageW(ctrl(kIdUseGpu), BM_GETCHECK, 0, 0) == BST_CHECKED;
     settings.oddiyApostrof = SendMessageW(ctrl(kIdApostrof), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    settings.nutqTili = tanlanganTil();
+    settings.lugat = maydonMatni(kIdLugat);
+    const UITili oldingiUITili = settings.uiTili;
+    {
+        const LRESULT i = SendMessageW(ctrl(kIdUITili), CB_GETCURSEL, 0, 0);
+        if (i >= 0 && i <= static_cast<LRESULT>(UITili::Ingliz))
+            settings.uiTili = static_cast<UITili>(i);
+    }
     // Yoqilgan rejim qayta saqlansa muddat uzaymaydi — faqat yangi yoqilganda 24 soat.
     const long long hozir = static_cast<long long>(std::time(nullptr));
     const bool diagnostika = SendMessageW(ctrl(kIdDiagnostika), BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -600,16 +610,31 @@ void SettingsWindow::Impl::save() {
     setAutoStart(autoStart);
 
     // Fayl QAYTA oʻqiladi va faqat shu oyna tahrirlaydigan maydonlar ustiga
-    // yoziladi (E1): oyna ochiq turganda statistika `ornatmaId` ni yasagan
-    // yoki yangilanish tekshiruvi vaqtni yozgan boʻlishi mumkin.
+    // yoziladi (E1): oyna ochiq turganda boshqa modul faylga yozgan boʻlishi
+    // mumkin.
     settings = sozlamaOynasidan(loadSettings(), settings);
     if (!saveSettings(settings)) {
-        MessageBoxW(hwnd, L"Sozlamalar saqlanmadi. Diskda joy bormi?", L"Sozlamalar",
-                    MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd,
+                    tr(L"Настройки не сохранены. Есть ли место на диске?",
+                       L"Couldn't save the settings. Is there space on the disk?"),
+                    tr(L"Настройки", L"Settings"), MB_OK | MB_ICONERROR);
         return;
     }
-    logWrite(L"sozlamalar saqlandi: " + settings.hotkeyDisplay());
+    logWrite(L"sozlamalar saqlandi: " + settings.hotkeyDisplay() + L", nutq tili " +
+             nutqTiliKodi(settings.nutqTili));
     if (onSaved) onSaved(settings);
+
+    // Interfeys tili — macOS'dagi `uiTilOzgardi`: til ishga tushishda bir
+    // marta aniqlanadi, shuning uchun qayta ishga tushirishni taklif qilamiz.
+    if (settings.uiTili != oldingiUITili &&
+        MessageBoxW(
+            hwnd,
+            tr(L"Язык интерфейса сменится после перезапуска.\n\nПерезапустить Voxly сейчас?",
+               L"The new language applies after a restart.\n\nRestart Voxly now?"),
+            tr(L"Перезапустить Voxly?", L"Restart Voxly?"), MB_YESNO | MB_ICONQUESTION) == IDYES &&
+        onQaytaIshga) {
+        onQaytaIshga();
+    }
 }
 
 // ------------------------------------------------------------------- API
@@ -619,6 +644,7 @@ SettingsWindow::SettingsWindow() : d(new Impl) {}
 SettingsWindow::~SettingsWindow() {
     if (d->hwnd) DestroyWindow(d->hwnd);
     if (d->font) DeleteObject(d->font);
+    if (d->kichikFont) DeleteObject(d->kichikFont);
     delete d;
 }
 
@@ -628,29 +654,7 @@ void SettingsWindow::setOnSaved(std::function<void(const Settings&)> cb) {
     d->onSaved = std::move(cb);
 }
 
-void SettingsWindow::setYangilanish(std::function<Yangilovchi::Korinish()> holat,
-                                    std::function<void()> bosildi) {
-    d->yangilanishHolati = std::move(holat);
-    d->yangilanishBosildi = std::move(bosildi);
-}
-
-void SettingsWindow::yangilanishniYangila() {
-    if (d->hwnd && IsWindowVisible(d->hwnd)) d->yangilanishQatori();
-}
-
-void SettingsWindow::Impl::yangilanishQatori() {
-    HWND matn = ctrl(kIdYangilanishHolati), tugma = ctrl(kIdYangilanishTugma);
-    if (!matn || !tugma) return;
-    if (!yangilanishHolati) {
-        ShowWindow(matn, SW_HIDE);
-        ShowWindow(tugma, SW_HIDE);
-        return;
-    }
-    const Yangilovchi::Korinish k = yangilanishHolati();
-    SetWindowTextW(matn, k.matn.c_str());
-    SetWindowTextW(tugma, k.tugma.c_str());
-    EnableWindow(tugma, k.tugmaFaol);
-}
+void SettingsWindow::setOnQaytaIshga(std::function<void()> cb) { d->onQaytaIshga = std::move(cb); }
 
 void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega) {
     d->settings = current;
@@ -658,7 +662,8 @@ void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega)
     if (!d->hwnd) {
         d->instance = instance;
 
-        INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_HOTKEY_CLASS | ICC_STANDARD_CLASSES};
+        INITCOMMONCONTROLSEX icc{sizeof(icc),
+                                 ICC_HOTKEY_CLASS | ICC_STANDARD_CLASSES | ICC_LINK_CLASS};
         InitCommonControlsEx(&icc);
 
         WNDCLASSEXW wc{};
@@ -673,7 +678,7 @@ void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega)
         RegisterClassExW(&wc);
 
         d->hwnd =
-            CreateWindowExW(0, kClassName, L"Kotib — Sozlamalar",
+            CreateWindowExW(0, kClassName, tr(L"Voxly — Настройки", L"Voxly — Settings"),
                             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VSCROLL, CW_USEDEFAULT,
                             CW_USEDEFAULT, 100, 100, ega, nullptr, instance, d);
         if (!d->hwnd) {
@@ -685,6 +690,9 @@ void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega)
         d->font = CreateFontW(-d->scale(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                               DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                               CLEARTYPE_QUALITY, VARIABLE_PITCH, L"Segoe UI");
+        d->kichikFont = CreateFontW(-d->scale(11), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                    DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                    CLEARTYPE_QUALITY, VARIABLE_PITCH, L"Segoe UI");
 
         // Mijoz maydoni aynan kerakli oʻlchamda boʻlishi uchun ramka
         // qalinligini hisobga olamiz.
@@ -703,10 +711,11 @@ void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega)
                  current.insertMode == InsertMode::Type ? 1 : 0, 0);
     SendMessageW(d->ctrl(kIdAutoStart), BM_SETCHECK,
                  autoStartEnabled() ? BST_CHECKED : BST_UNCHECKED, 0);
-    // kIdStatistika endi statik yozuv — belgilash yoʻq.
-    SendMessageW(d->ctrl(kIdUseGpu), BM_SETCHECK, current.useGpu ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(d->ctrl(kIdApostrof), BM_SETCHECK,
                  current.oddiyApostrof ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(d->ctrl(kIdNutqTili), CB_SETCURSEL, static_cast<WPARAM>(current.nutqTili), 0);
+    SendMessageW(d->ctrl(kIdUITili), CB_SETCURSEL, static_cast<WPARAM>(current.uiTili), 0);
+    d->maydonQoy(kIdLugat, current.lugat);
     SendMessageW(
         d->ctrl(kIdDiagnostika), BM_SETCHECK,
         diagnostikaFaolmi(current.diagnostikaTugash, static_cast<long long>(std::time(nullptr)))
@@ -714,7 +723,6 @@ void SettingsWindow::show(HINSTANCE instance, const Settings& current, HWND ega)
             : BST_UNCHECKED,
         0);
     d->llmniYukla();
-    d->yangilanishQatori();
 
     // Qurilmalar roʻyxatini har safar yangilaymiz — foydalanuvchi oyna
     // ochiq boʻlmagan paytda mikrofon ulagan boʻlishi mumkin.

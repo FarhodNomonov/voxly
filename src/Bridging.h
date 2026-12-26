@@ -1,4 +1,4 @@
 // Swift ↔ C koʻprigi: `build.sh` uni `-import-objc-header` bilan beradi —
-// whisper shim'i va tarjima koʻprigi Swift'ga shu yerdan koʻrinadi.
+// nutq dvigateli (tinyasr) shim'i Swift'ga shu yerdan koʻrinadi.
 
-#include "whisper_bridge.h"
+#include "nutq_bridge.h"

@@ -1,11 +1,12 @@
-// whisper.cpp ustidan C shim.
+// whisper.cpp ustidan C shim: model va VAD yuklash, diktovka va Studiya
+// transkripsiyasi, xato matni, backend nomi, log yoʻnaltirish.
 //
-// macOS versiyasidagi src/whisper_bridge.c dan koʻchirilgan — inference
-// parametrlari AYNAN bir xil (til uz, beam search 5, no_speech_thold 0.25).
-// Windows uchun qoʻshilgani: CPU fallback (rubai_load_ex), UTF-16 yoʻl bilan
-// yuklash (rubai_load_w, VAD ham shunday), xato matni, faol backend nomi.
-// «Ovozni boʻlaklash» boʻlimi macOS'dagi bilan soʻzma-soʻz bir xil
-// (`win/tests/mac/parametr-tekshir.sh` tekshiradi).
+// YAGONA FAYL — macOS (`src/build.sh`, Metal) ham, Windows (`win/CMakeLists.txt`,
+// Vulkan/CPU) ham shuni kompilyatsiya qiladi: inferens parametrlari, VAD
+// boʻlaklash, audio_ctx va halqa toʻxtatgichi ikki platformada bir xil boʻlishi
+// shu bilan taʼminlanadi (ilgari `win/core/` da nusxa turardi va qoʻlda
+// sinxronlanardi). Platformaga xos joylar — faqat `#ifdef _WIN32` ostida:
+// backend DLL'larini yuklash, UTF-16 yoʻl bilan model/VAD ochish.
 
 #include "whisper.h"
 #include "ggml-backend.h"
@@ -17,6 +18,9 @@
 #include <stdio.h>
 
 static struct whisper_context *g_ctx = NULL;
+// Xato matni, faol backend va log (barqarorlik A5). Ilgari macOS'da whisper
+// yiqilish sababini stderr'ga yozardi, grafik ilovada esa stderr yoʻq — logda
+// faqat «kod 1» qolardi.
 static char g_err[256] = "";
 static char g_backend[32] = "";
 
@@ -49,8 +53,8 @@ void rubai_set_log(rubai_log_fn fn) {
     ggml_log_set(ggml_log_bridge, NULL);
 }
 
-// Yuklangan ggml backendlari orasidan GPU'sini topadi (Vulkan/CUDA).
-// Topilmasa "CPU" qaytaradi.
+// Yuklangan ggml backendlari orasidan GPU'sini topadi (Metal, Vulkan, CUDA).
+// Topilmasa "CPU".
 static void detect_backend(int use_gpu) {
     snprintf(g_backend, sizeof(g_backend), "CPU");
     if (!use_gpu) return;
@@ -226,18 +230,34 @@ static void vad_yukla(void) {
     if (!g_vad && g_log) g_log("VAD modeli yuklanmadi — ovoz boʻlaklarga boʻlinmaydi");
 }
 #else
-static void vad_yukla(void) {}
+// VAD modeli yoʻli — bir marta beriladi; har model yuklanishida (180 s boʻsh
+// turishdan keyin ham) VAD ham yuklanadi.
+static char g_vad_yol[1024] = "";
+
+void rubai_set_vad_path(const char *path) {
+    snprintf(g_vad_yol, sizeof(g_vad_yol), "%s", path ? path : "");
+}
+
+// VAD yuklanmasa diktovka baribir ishlaydi — 1.1 dagi kabi, boʻlaksiz.
+static void vad_yukla(void) {
+    if (g_vad || !g_vad_yol[0]) return;
+    struct whisper_vad_context_params vcp = whisper_vad_default_context_params();
+    vcp.use_gpu = false;  // ~2 ms / 1 s ovoz — CPU yetarli
+    g_vad = whisper_vad_init_from_file_with_params(g_vad_yol, vcp);
+    if (!g_vad && g_log) g_log("VAD modeli yuklanmadi — ovoz boʻlaklarga boʻlinmaydi");
+}
 #endif
 
-// Kontekst parametrlari — ikkala yuklash yoʻli (`rubai_load_ex`,
-// `rubai_load_w`) uchun bitta joyda.
+// Kontekst parametrlari — hamma yuklash yoʻllari uchun bitta joyda.
 static struct whisper_context_params kontekst_parametrlari(int use_gpu) {
+#ifdef _WIN32
     // Backend DLL'larini yuklaydi (ggml-vulkan.dll, ggml-cpu-*.dll).
-    // GGML_BACKEND_DL bilan build qilinganda shart.
+    // GGML_BACKEND_DL bilan build qilinganda shart. macOS build'i statik —
+    // backendlar (Metal, CPU, BLAS) ilovaga ulangan.
     ggml_backend_load_all();
-
+#endif
     struct whisper_context_params cp = whisper_context_default_params();
-    cp.use_gpu = use_gpu ? true : false;
+    cp.use_gpu = use_gpu ? true : false;  // macOS — Metal, Windows — Vulkan/CUDA
     cp.flash_attn = true;
     return cp;
 }
@@ -248,7 +268,6 @@ int rubai_load_ex(const char *model_path, int use_gpu) {
         set_err("empty model path");
         return 1;
     }
-
     struct whisper_context_params cp = kontekst_parametrlari(use_gpu);
     g_ctx = whisper_init_from_file_with_params(model_path, cp);
     if (!g_ctx) {
@@ -308,7 +327,7 @@ void rubai_unload(void) {
     g_backend[0] = '\0';
 }
 
-// ---- Ovozni boʻlaklash (S12) — macOS va Windows'da AYNAN bir xil ----------
+// ---- Ovozni boʻlaklash (S12) — macOS va Windows uchun umumiy ---------------
 //
 // Bu fine-tune modelda `no_speech_prob` doim ~1e-10 — `no_speech_thold` hech
 // qachon ishlamaydi va jimlik/shovqin «musiqa» boʻlib chiqardi; `no_timestamps`

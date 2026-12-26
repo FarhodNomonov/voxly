@@ -10,8 +10,12 @@ enum InsertMode: Int, CaseIterable {
 
     var label: String {
         switch self {
-        case .fast: return tr("Быстро (вставка через буфер обмена) — рекомендуется", "Fast (paste via clipboard) — recommended")
-        case .slow: return tr("Медленно (ввод по символу) — если вставка не работает", "Slow (type character by character) — if pasting fails")
+        case .fast:
+            return tr("Быстро (вставка через буфер обмена) — рекомендуется", "Fast (paste via clipboard) — recommended")
+        case .slow:
+            return tr(
+                "Медленно (ввод по символу) — если вставка не работает",
+                "Slow (type character by character) — if pasting fails")
         }
     }
 }
@@ -34,10 +38,17 @@ enum Prefs {
         set { d.set(newValue.rawValue, forKey: "insert.mode") }
     }
 
-    /// Nutq tili — qaysi model va whisper tili ishlatiladi (model_tanlov.swift).
+    /// Nutq tili — model va til kodi shunga qarab tanlanadi (model_tanlov.swift).
     static var nutqTili: NutqTili {
         get { d.string(forKey: "nutq.tili").flatMap(NutqTili.init(rawValue:)) ?? NutqTili.standart }
         set { d.set(newValue.rawValue, forKey: "nutq.tili") }
+    }
+
+    /// Foydalanuvchi lugʻati: ismlar va atamalar, vergul bilan. Dvigatelga
+    /// ishora va bosh harflar uchun namuna (`nutq_matn.h`).
+    static var lugat: String {
+        get { d.string(forKey: "nutq.lugat") ?? "" }
+        set { d.set(newValue, forKey: "nutq.lugat") }
     }
 
     /// Chiqadigan matnda apostrof uslubi. Standart — oʻzbek lotin meʼyori.

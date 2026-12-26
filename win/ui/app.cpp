@@ -1,4 +1,4 @@
-// Kotib — Windows ilovasi: yashirin oyna va xabarlar, tray, hotkey,
+// Voxly — Windows ilovasi: yashirin oyna va xabarlar, tray, hotkey,
 // sozlamalarni qoʻllash, ishga tushish va yopilish, `wWinMain`.
 //
 // Klass va doimiylar — `app.h`; diktovka oqimi va saqlanmagan ovoz —
@@ -7,10 +7,6 @@
 // Oqim: Ctrl+Alt+D -> AudioCapture -> Ctrl+Alt+D -> Engine -> Inserter
 
 #include "app.h"
-
-#if KOTIB_TARJIMA
-#include "../core/tarjimon.h"
-#endif
 
 namespace rubai {
 namespace {
@@ -93,7 +89,6 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         // Yozib olish davomida signal darajasini oynaga uzatamiz.
         case WM_TIMER:
-            if (yangilovchi_.taymer(wp)) return 0;
             if (wp == kDarajaTaymer) {
                 if (recording_ && asosiy_.korinadimi()) { asosiy_.darajaniQoy(capture_.daraja()); }
                 return 0;
@@ -117,32 +112,6 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
 
-        case WM_RUBAI_MODEL: {
-            if (static_cast<long long>(wp) == oxirgiModelMb_) return 0;
-            oxirgiModelMb_ = static_cast<long long>(wp);
-            wchar_t matn[96];
-            swprintf(matn, 96, L"Model yuklanmoqda…  %llu / %llu MB",
-                     static_cast<unsigned long long>(wp), static_cast<unsigned long long>(lp));
-            asosiy_.banner(matn, L"Bekor qilish", [this] { modelYuklovchi_.bekorQil(); });
-            return 0;
-        }
-
-        case WM_RUBAI_MODEL_TUGADI: {
-            std::unique_ptr<std::wstring> xato(reinterpret_cast<std::wstring*>(lp));
-            if (wp == 1) {
-                // Bannerni shunchaki tozalamaymiz: model masalasi hal
-                // boʻldi, lekin mikrofon ogohlantirishi qolgan boʻlishi
-                // mumkin. Ilgari u keyingi ochilishgacha koʻrinmasdi.
-                mikrofonBanneri();
-                notify(L"Kotib", L"Nutq modeli yuklandi — diktovka tayyor.", NIIF_INFO);
-                SetTimer(hwnd_, kQaytaTaymer, kQaytaKutishMs, nullptr);
-            } else {
-                asosiy_.banner(L"Model yuklanmadi: " + *xato, L"Qayta urinish",
-                               [this] { modelniYukla(); });
-            }
-            return 0;
-        }
-
         case WM_RUBAI_RESULT:
             if (pending_) {
                 onResult(*pending_);
@@ -156,15 +125,6 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 onQaytaNatija(*r);
             }
             return 0;
-
-        // Avto-yangilovchining fon natijasi (tekshiruv, yuklash jarayoni).
-        case WM_RUBAI_YANGILANISH: yangilovchi_.xabar(wp, lp); return 0;
-
-        // Uyqudan uygʻonish: oxirgi muvaffaqiyatli tekshiruvdan 24 soat
-        // oʻtgan boʻlsa — tekshiruv (macOS'dagi `didWakeNotification`).
-        case WM_POWERBROADCAST:
-            if (wp == PBT_APMRESUMEAUTOMATIC) yangilovchi_.uygondi();
-            return TRUE;
 
         case WM_COMMAND:
             switch (LOWORD(wp)) {
@@ -181,7 +141,6 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
                 case kMenuOyna: oynaniOch(); return 0;
-                case kMenuYangilanish: yangilovchi_.tugmaBosildi(); return 0;
                 case kMenuSettings:
                     settingsWindow_.show(instance_, settings_, asosiy_.deskriptor());
                     return 0;
@@ -190,7 +149,7 @@ LRESULT App::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_ENDSESSION:
-            // wParam FALSE — oʻchirish/chiqish BEKOR qilindi: Kotib ishlashda
+            // wParam FALSE — oʻchirish/chiqish BEKOR qilindi: Voxly ishlashda
             // davom etadi (E4). Ilgari bu ham yopilish deb olinardi va
             // foydalanuvchi bekor qilgan oʻchirishdan keyin ilovasiz qolardi.
             if (!wp) {
@@ -267,30 +226,25 @@ void App::showMenu() {
     if (!menu) return;
 
     const std::wstring hk = settings_.hotkeyDisplay();
-    AppendMenuW(
-        menu, MF_STRING | (busy_ ? MF_GRAYED : 0), kMenuDictate,
-        (recording_ ? L"Yozishni toʻxtatish  (" + hk + L")" : L"Diktovka  (" + hk + L")").c_str());
+    AppendMenuW(menu, MF_STRING | (busy_ ? MF_GRAYED : 0), kMenuDictate,
+                (recording_ ? tr(L"Остановить запись  (", L"Stop recording  (") + hk + L")"
+                            : tr(L"Диктовка  (", L"Dictate  (") + hk + L")")
+                    .c_str());
     // Matnga oʻgirib boʻlmagan ovoz bor boʻlsagina (A2).
     const size_t saqlangan = saqlanmagan::royxat(saqlanmaganPapka()).size();
     if (saqlangan > 0) {
-        AppendMenuW(
-            menu, MF_STRING | (qaytaIshlanyapti_ ? MF_GRAYED : 0), kMenuQayta,
-            (L"Saqlangan ovozni matnga oʻgirish (" + std::to_wstring(saqlangan) + L")").c_str());
+        AppendMenuW(menu, MF_STRING | (qaytaIshlanyapti_ ? MF_GRAYED : 0), kMenuQayta,
+                    (tr(L"Распознать сохранённые записи (", L"Transcribe saved recordings (") +
+                     std::to_wstring(saqlangan) + L")")
+                        .c_str());
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuOyna, L"Oynani ochish");
-    AppendMenuW(menu, MF_STRING, kMenuSettings, L"Sozlamalar…");
-    if (yangilovchi_.faolmi()) {
-        AppendMenuW(menu, MF_STRING, kMenuYangilanish,
-                    yangilovchi_.tayyormi() ? (L"Kotib " + yangilovchi_.tayyorVersiya() +
-                                               L" ni oʻrnatish va qayta ochish")
-                                                  .c_str()
-                                            : L"Yangilanishni tekshirish");
-    }
-    AppendMenuW(menu, MF_STRING, kMenuLog, L"Log faylini ochish…");
-    AppendMenuW(menu, MF_STRING, kMenuLitsenziya, L"Litsenziyalar…");
+    AppendMenuW(menu, MF_STRING, kMenuOyna, tr(L"Открыть окно", L"Open window"));
+    AppendMenuW(menu, MF_STRING, kMenuSettings, tr(L"Настройки…", L"Settings…"));
+    AppendMenuW(menu, MF_STRING, kMenuLog, tr(L"Открыть лог…", L"Open log file…"));
+    AppendMenuW(menu, MF_STRING, kMenuLitsenziya, tr(L"Лицензии…", L"Licenses…"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuQuit, L"Chiqish");
+    AppendMenuW(menu, MF_STRING, kMenuQuit, tr(L"Выйти", L"Quit"));
 
     POINT pt;
     GetCursorPos(&pt);
@@ -312,9 +266,12 @@ bool App::registerHotkey() {
 
     logWrite(L"XATO: hotkey band — " + settings_.hotkeyDisplay());
     MessageBoxW(nullptr,
-                (L"Diktovka tugmasi (" + settings_.hotkeyDisplay() +
-                 L") boshqa dastur tomonidan band qilingan.\n\n"
-                 L"Sozlamalar faylidan boshqa tugma tanlang:\n" +
+                (tr(L"Клавиша диктовки (", L"The dictation shortcut (") +
+                 settings_.hotkeyDisplay() +
+                 tr(L") занята другой программой.\n\n"
+                    L"Выберите другую в Настройках Voxly или в файле настроек:\n",
+                    L") is taken by another program.\n\n"
+                    L"Choose another one in Voxly Settings or in the settings file:\n") +
                  settingsPath())
                     .c_str(),
                 kAppName, MB_OK | MB_ICONWARNING);
@@ -335,16 +292,15 @@ void App::oynaniOch() {
 // macOS'da bu yerda Accessibility ruxsati banneri turadi; Windows'da unday
 // ruxsat kerak emas, lekin ikkita boshqa muammo bor va ular jimgina
 // «ilova ishlamayapti» boʻlib koʻrinadi:
-//   1. Nutq modeli yoʻq — har diktovkada xato chiqadi;
+//   1. Exe yonida model fayllari yoʻq (arxivdan faqat Voxly.exe olingan yoki
+//      u ZIP ichidan ochilgan) — har diktovkada xato chiqadi;
 //   2. Mikrofon «Stereo Mix» — ovoz oʻrniga kompyuter ovozi yoziladi.
 // Model muhimroq, shuning uchun u birinchi tekshiriladi.
 void App::mikrofonBanneri() {
     modelBanneri_ = false;
-    if (Engine::findModel().empty()) {
-        if (modelYuklovchi_.ketyaptimi()) return;  // matnni yuklash yangilaydi
+    if (Engine::findModel(settings_.nutqTili).empty()) {
         modelBanneri_ = true;
-        asosiy_.banner(L"Nutq modeli topilmadi — diktovka ishlamaydi.", L"Yuklab olish",
-                       [this] { modelniYukla(); });
+        asosiy_.banner(Engine::modelYoqXabari());
         return;
     }
     if (settings_.micDeviceId.empty()) {
@@ -356,16 +312,19 @@ void App::mikrofonBanneri() {
         // (`settings_window.cpp` → `updateMicWarning`).
         const auto royxat = listMicrophones();
         if (royxat.empty()) {
-            asosiy_.banner(L"Mikrofon topilmadi — diktovka ishlamaydi.", L"Sozlamalar", [this] {
-                settingsWindow_.show(instance_, settings_, asosiy_.deskriptor());
-            });
+            asosiy_.banner(tr(L"Микрофон не найден — диктовка не работает.",
+                              L"No microphone found — dictation won't work."),
+                           tr(L"Настройки", L"Settings"), [this] {
+                               settingsWindow_.show(instance_, settings_, asosiy_.deskriptor());
+                           });
             return;
         }
         for (const auto& m : royxat) {
             if (!m.isDefault || m.kind == MicKind::Normal) continue;
-            asosiy_.banner(
-                L"Tizim standarti: " + m.name + L" — " + m.warning(), L"Tanlash",
-                [this] { settingsWindow_.show(instance_, settings_, asosiy_.deskriptor()); });
+            asosiy_.banner(tr(L"Системный: ", L"System default: ") + m.name + L" — " + m.warning(),
+                           tr(L"Выбрать", L"Choose"), [this] {
+                               settingsWindow_.show(instance_, settings_, asosiy_.deskriptor());
+                           });
             return;
         }
         asosiy_.banner(L"");
@@ -375,7 +334,7 @@ void App::mikrofonBanneri() {
         if (m.id != settings_.micDeviceId) continue;
         const std::wstring ogoh = m.warning();
         if (!ogoh.empty()) {
-            asosiy_.banner(ogoh, L"Almashtirish", [this] {
+            asosiy_.banner(ogoh, tr(L"Сменить", L"Change"), [this] {
                 settingsWindow_.show(instance_, settings_, asosiy_.deskriptor());
             });
         } else {
@@ -384,33 +343,9 @@ void App::mikrofonBanneri() {
         return;
     }
     // Saqlangan qurilma endi yoʻq (chiqarib olindi yoki oʻchirildi).
-    asosiy_.banner(L"Tanlangan mikrofon topilmadi.", L"Tanlash",
+    asosiy_.banner(tr(L"Выбранный микрофон не найден.", L"The selected microphone wasn't found."),
+                   tr(L"Выбрать", L"Choose"),
                    [this] { settingsWindow_.show(instance_, settings_, asosiy_.deskriptor()); });
-}
-
-// Nutq modelini ilova ichida yuklab olish.
-//
-// macOS'da bu alohida oyna (`model_download.swift`); Windows'da esa banner
-// ichida ketadi — u allaqachon oʻsha yerda turibdi va yangi oyna ochish
-// foydalanuvchiga qoʻshimcha qadam boʻlardi.
-void App::modelniYukla() {
-    if (modelYuklovchi_.ketyaptimi()) {
-        modelYuklovchi_.bekorQil();
-        return;
-    }
-    oxirgiModelMb_ = -1;
-    asosiy_.banner(L"Model yuklanmoqda…", L"Bekor qilish", [this] { modelYuklovchi_.bekorQil(); });
-
-    HWND oyna = hwnd_;
-    modelYuklovchi_.boshla(
-        [oyna](long long olingan, long long jami) {
-            PostMessageW(oyna, WM_RUBAI_MODEL, static_cast<WPARAM>(olingan / (1024 * 1024)),
-                         static_cast<LPARAM>(jami / (1024 * 1024)));
-        },
-        [oyna](bool ok, std::wstring xato) {
-            PostMessageW(oyna, WM_RUBAI_MODEL_TUGADI, ok ? 1 : 0,
-                         reinterpret_cast<LPARAM>(new std::wstring(std::move(xato))));
-        });
 }
 
 // -------------------------------------------------- sozlamalarni qoʻllash
@@ -418,7 +353,7 @@ void App::modelniYukla() {
 void App::applySettings(const Settings& s) {
     const bool hotkeyChanged =
         (s.vkCode != settings_.vkCode) || (s.modifiers != settings_.modifiers);
-    const bool gpuChanged = (s.useGpu != settings_.useGpu);
+    const bool tilChanged = (s.nutqTili != settings_.nutqTili);
 
     settings_ = s;
 
@@ -429,17 +364,42 @@ void App::applySettings(const Settings& s) {
 
     Engine& engine = Engine::instance();
     engine.setIdleUnloadSeconds(settings_.idleUnloadSeconds);
+    engine.setNutqTili(settings_.nutqTili);
+    engine.setLugat(settings_.lugat);
 
-    if (gpuChanged) {
-        // GPU rejimi oʻzgardi — modelni qayta yuklash kerak, chunki
-        // backend yuklash paytida tanlanadi.
-        engine.setUseGpu(settings_.useGpu);
-        engine.unload();
+    if (tilChanged) {
+        // Nutq tili oʻzgardi. Model shu yerda ALMASHTIRILMAYDI: ishchi oqim
+        // uni navbatdagi ish oldidan almashtiradi — yozilayotgan diktovka yoki
+        // fayl ishi buzilmaydi.
+        logWrite(std::wstring(L"sozlamalar: nutq tili → ") + nutqTiliKodi(settings_.nutqTili));
         engine.preload();
     }
 
     asosiy_.hotkeyMatni(settings_.hotkeyDisplay());
     mikrofonBanneri();
+}
+
+void App::qaytaIshgaTushir() {
+    wchar_t yol[MAX_PATH * 2] = {};
+    const DWORD n = GetModuleFileNameW(nullptr, yol, MAX_PATH * 2);
+    std::wstring buyruq = L"\"" + std::wstring(yol) + L"\" " + kQaytaBayroq;
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (n == 0 || !CreateProcessW(yol, buyruq.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+                                  &si, &pi)) {
+        logWrite(L"XATO: qayta ishga tushirib boʻlmadi, kod " + std::to_wstring(GetLastError()));
+        MessageBoxW(nullptr,
+                    tr(L"Не удалось перезапустить Voxly. Закройте его и откройте снова.",
+                       L"Couldn't restart Voxly. Quit it and open it again."),
+                    kAppName, MB_OK | MB_ICONWARNING);
+        return;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    logWrite(L"interfeys tili oʻzgardi — qayta ishga tushirilmoqda");
+    // Yangi nusxa mutex boʻshashini kutadi (`wWinMain`).
+    PostMessageW(hwnd_, WM_COMMAND, kMenuQuit, 0);
 }
 
 // ------------------------------------------------------------------- init
@@ -451,7 +411,7 @@ bool App::init(HINSTANCE instance) {
     // Ishga tushish qatori (A6): muammo xabarida «qaysi versiya, qaysi
     // Windows, qaysi model» degan savol qolmasin.
     {
-        const std::wstring model = Engine::findModel();
+        const std::wstring model = Engine::findModel(settings_.nutqTili);
         std::wstring hajm;
         WIN32_FILE_ATTRIBUTE_DATA a{};
         if (!model.empty() && GetFileAttributesExW(model.c_str(), GetFileExInfoStandard, &a)) {
@@ -462,8 +422,8 @@ bool App::init(HINSTANCE instance) {
         const size_t saqlangan = saqlanmagan::royxat(saqlanmaganPapka()).size();
         logWrite(
             L"--- ilova ishga tushdi: " + ishgaTushishMuhiti() + L", model: " +
-            (model.empty() ? std::wstring(L"yoʻq") : model + hajm) + L", GPU: " +
-            (settings_.useGpu ? L"yoqiq" : L"oʻchiq") +
+            (model.empty() ? std::wstring(L"yoʻq") : model + hajm) + L", nutq tili: " +
+            nutqTiliKodi(settings_.nutqTili) +
             (saqlangan ? L", saqlanmagan ovoz: " + std::to_wstring(saqlangan) : std::wstring()) +
             L" ---");
         saqlanmagan::tozala(saqlanmaganPapka(), saqlanmagan::hozirMs());
@@ -475,6 +435,7 @@ bool App::init(HINSTANCE instance) {
     registerHotkey();
 
     settingsWindow_.setOnSaved([this](const Settings& s) { applySettings(s); });
+    settingsWindow_.setOnQaytaIshga([this] { qaytaIshgaTushir(); });
 
     // Asosiy oyna. Ilova tray'da yashaydi va oyna faqat soʻralganda
     // koʻrinadi — macOS'dagi LSUIElement xatti-harakatining ekvivalenti.
@@ -500,100 +461,18 @@ bool App::init(HINSTANCE instance) {
         PostMessageW(hwnd_, WM_COMMAND, kMenuSettings, 0);
     }
 
-    // Xavfsiz rejim (E6): oldingi ishga tushishda GPU yuklanayotgan (yoki
-    // isitilayotgan) paytda jarayon yiqilgan — belgi qolib ketgan. Sabab
-    // deyarli har doim drayver: CPU'ga oʻtamiz va buni saqlaymiz, aks holda
-    // login'dagi avtostart har safar yiqilaverardi.
-    if (Engine::gpuOldinYiqilgan()) {
-        Engine::gpuBelgisiniOchir();
-        if (settings_.useGpu) {
-            logWrite(L"XATO: oldingi ishga tushishda GPU yuklanayotganda ilova yiqilgan — CPU "
-                     L"rejimiga oʻtildi");
-            settings_.useGpu = false;
-            Settings s = loadSettings();
-            s.useGpu = false;
-            saveSettings(s);
-            notify(L"Kotib — protsessor rejimi",
-                   L"Oldingi safar videokarta drayveri Kotib'ni yopib yubordi.\n"
-                   L"Ovoz tanish endi protsessorda ishlaydi. Sozlamalarda\n"
-                   L"«Videokartadan foydalanish» ni qayta yoqish mumkin.",
-                   NIIF_WARNING);
-        }
-    }
-
     Engine& engine = Engine::instance();
-    engine.setUseGpu(settings_.useGpu);
     engine.setIdleUnloadSeconds(settings_.idleUnloadSeconds);
-
-    // Modelni fonda oldindan yuklaymiz va GPU quvurini isitamiz — birinchi
-    // diktovka darhol ishlashi uchun.
+    engine.setNutqTili(settings_.nutqTili);
+    engine.setLugat(settings_.lugat);
     engine.preload();
 
     updateTrayTip(kAppName);
 
-    // Statistika va yangilanish — alohida (spec: biri yiqilsa ikkinchisi
-    // ishlayveradi). Ikkalasi ham fon oqimida, tarmoq yoʻq boʻlsa jim.
-    pingYubor();
-    yangilovchiniUla();
+    // Voxly'da statistika va avto-yangilanish YOʻQ: tarmoqqa faqat
+    // foydalanuvchining oʻz AI kaliti bilan soʻrovlar chiqadi.
 
     return true;
-}
-
-// Avto-yangilovchi ilova holatini shu funksiyalar orqali soʻraydi —
-// `yangilovchi.h` ga qarang. Hammasi UI oqimida.
-void App::yangilovchiniUla() {
-    // Boʻsh payt: yozuv, diktovka natijasi, fayl ishi, saqlangan ovozni
-    // oʻgirish, model yuklash va tarjima — hech biri ketmayotgan boʻlsin.
-    yangilovchi_.bandmi = [this] {
-        bool tarjima = false;
-#if KOTIB_TARJIMA
-        tarjima = Tarjimon::birgalik().bandmi();
-#endif
-        return DiktovkaBand::faol() || busy_ || TranskripsiyaIshi::ishlayapti() ||
-               qaytaIshlanyapti_ || modelYuklovchi_.ketyaptimi() || tarjima;
-    };
-    // Majburiy yangilanish faqat diktovkani kutadi (spec «Majburiy yangilanish»).
-    yangilovchi_.yozilyaptimi = [this] { return DiktovkaBand::faol() || busy_; };
-    yangilovchi_.oxirgiFaollik = [this] { return oxirgiFaollik_; };
-    yangilovchi_.bildir = [this](const std::wstring& s, const std::wstring& m) {
-        notify(s, m, NIIF_INFO);
-    };
-    yangilovchi_.yangilandi = [this](const std::wstring& m, const std::wstring& kalit) {
-        asosiy_.yangilanishBanneri(m, kalit);
-    };
-    // Oʻrnatuvchi ishga tushdi: odatdagi yopilish (shutdown) — Inno fayllarni
-    // almashtirib, Kotib'ni qayta ochadi.
-    yangilovchi_.chiqish = [this] { DestroyWindow(hwnd_); };
-    yangilovchi_.ozgardi = [this] {
-        settingsWindow_.yangilanishniYangila();
-        majburiyBanneri();
-    };
-    settingsWindow_.setYangilanish([this] { return yangilovchi_.korinish(); },
-                                   [this] { yangilovchi_.tugmaBosildi(); });
-    yangilovchi_.boshla(hwnd_, WM_RUBAI_YANGILANISH);
-}
-
-// Majburiy yangilanish (S9): muhlat ichida — «Muhim yangilanish …» (yopilmaydi),
-// muhlat tugagach — «Yangilanish majburiy — diktovka toʻxtatildi»; zaxira
-// «Saytdan yuklab olish» faqat avtomatik yuklash xatosidan keyin. Dizayndagi alohida karta oʻrniga oyna banneri:
-// koʻrinish soddalashdi, imkoniyat (holat, qayta urinish, sayt) qoldi.
-void App::majburiyBanneri() {
-    const Yangilovchi::MajburiyKorinish k = yangilovchi_.majburiyKorinish();
-    if (!k.bor) {
-        if (majburiyBannerKorinadi_) asosiy_.yangilanishBanneriniYashir();
-        majburiyBannerKorinadi_ = false;
-        return;
-    }
-    majburiyBannerKorinadi_ = true;
-    // Sayt manzili QATTIQ yozilgan — serverdan kelgan URL ochilmaydi (1.1.0
-    // dagi xato qaytmasin).
-    asosiy_.yangilanishBanneri(
-        k.matn, L"", k.tugma, [this] { yangilovchi_.majburiyTugma(); },
-        k.sayt ? L"Saytdan yuklab olish" : L"",
-        [] {
-            ShellExecuteW(nullptr, L"open", L"https://uzb.mirqobilov.com", nullptr, nullptr,
-                          SW_SHOWNORMAL);
-        });
 }
 
 void App::run() {
@@ -622,7 +501,6 @@ void App::shutdown() {
     // Ikki joydan chaqiriladi: WM_ENDSESSION va xabar halqasidan keyin.
     if (yopildi_) return;
     yopildi_ = true;
-    yangilovchi_.toxtat();
     if (recording_) capture_.stop();
     UnregisterHotKey(hwnd_, kHotkeyId);
     removeTrayIcon();
@@ -636,7 +514,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     using namespace rubai;
 
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    g_showSettings = RegisterWindowMessageW(L"KotibShowSettings");
+    g_showSettings = RegisterWindowMessageW(L"VoxlyShowSettings");
 
     // Ikkinchi nusxa ishga tushmasin — ikkita ilova bitta hotkey'ni
     // ushlab, kutilmagan xatti-harakat beradi.
@@ -645,15 +523,35 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // kutadi. "Allaqachon ishlayapti" degan xabar boshi berk koʻcha —
     // buning oʻrniga ishlab turgan nusxaning Sozlamalar oynasini ochamiz.
     HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
-    if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+    bool bandmi = mutex && GetLastError() == ERROR_ALREADY_EXISTS;
+
+    // Qayta ishga tushirish (interfeys tili oʻzgardi): eski nusxa hozir
+    // yopilyapti — u mutex'ni boʻshatguncha kutamiz (15 s gacha).
+    if (bandmi) {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool qayta = false;
+        for (int i = 1; argv && i < argc; ++i) {
+            if (wcscmp(argv[i], kQaytaBayroq) == 0) qayta = true;
+        }
+        if (argv) LocalFree(argv);
+        if (qayta) {
+            const DWORD w = WaitForSingleObject(mutex, 15000);
+            if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) bandmi = false;
+        }
+    }
+
+    if (bandmi) {
         HWND existing = FindWindowW(kWindowClass, nullptr);
         if (existing) {
             PostMessageW(existing, g_showSettings, 0, 0);
         } else {
             // Oyna topilmadi (ilova yopilish jarayonida boʻlishi mumkin).
             MessageBoxW(nullptr,
-                        L"Kotib allaqachon ishlayapti.\n"
-                        L"Sozlamalar uchun vazifalar panelidagi 🎙 ikonkasini bosing.",
+                        tr(L"Voxly уже запущен.\n"
+                           L"Нажмите значок 🎙 на панели задач, чтобы открыть окно.",
+                           L"Voxly is already running.\n"
+                           L"Click the 🎙 icon in the taskbar to open its window."),
                         kAppName, MB_OK | MB_ICONINFORMATION);
         }
         CloseHandle(mutex);
@@ -665,13 +563,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
     App app;
     if (!app.init(instance)) {
-        MessageBoxW(nullptr, L"Ilova ishga tushmadi. Log faylini tekshiring.", kAppName,
-                    MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr,
+                    tr(L"Не удалось запустить Voxly. Проверьте лог-файл.",
+                       L"Voxly couldn't start. Check the log file."),
+                    kAppName, MB_OK | MB_ICONERROR);
         return 1;
     }
     app.run();
     app.shutdown();
 
-    if (mutex) CloseHandle(mutex);
+    if (mutex) {
+        // Qayta ishga tushayotgan nusxa kutib turgan boʻlishi mumkin.
+        ReleaseMutex(mutex);
+        CloseHandle(mutex);
+    }
     return 0;
 }

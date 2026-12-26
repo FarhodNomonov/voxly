@@ -196,7 +196,9 @@ final class DiktovkaVC: NSViewController {
         m.addItem(NSMenuItem(title: tr("Копировать", "Copy"), action: #selector(menyuNusxa), keyEquivalent: ""))
         m.addItem(NSMenuItem(title: tr("Удалить", "Delete"), action: #selector(menyuOchir), keyEquivalent: ""))
         m.addItem(.separator())
-        m.addItem(NSMenuItem(title: tr("Очистить историю…", "Clear history…"), action: #selector(menyuTozala), keyEquivalent: ""))
+        m.addItem(
+            NSMenuItem(
+                title: tr("Очистить историю…", "Clear history…"), action: #selector(menyuTozala), keyEquivalent: ""))
         for item in m.items { item.target = self }
         return m
     }
@@ -224,7 +226,8 @@ final class DiktovkaVC: NSViewController {
     @objc private func menyuTozala() {
         let ogoh = NSAlert()
         ogoh.messageText = tr("Очистить историю", "Clear history")
-        ogoh.informativeText = tr("Все записи будут удалены. Это нельзя отменить.", "All entries will be deleted. This can't be undone.")
+        ogoh.informativeText = tr(
+            "Все записи будут удалены. Это нельзя отменить.", "All entries will be deleted. This can't be undone.")
         ogoh.addButton(withTitle: tr("Очистить", "Clear"))
         ogoh.addButton(withTitle: tr("Отмена", "Cancel"))
         guard ogoh.runModal() == .alertFirstButtonReturn else { return }
@@ -307,7 +310,9 @@ final class RuxsatBanneri: NSView {
 
         let ikonka = U.yozuv("⚠️", 20)
         let matn = U.yozuv(
-            tr("Нужен доступ к микрофону и вводу текста. Даётся один раз.", "Voxly needs microphone and text input access. You grant it once."),
+            tr(
+                "Нужен доступ к микрофону и вводу текста. Даётся один раз.",
+                "Voxly needs microphone and text input access. You grant it once."),
             15, .regular, U.bannerMatn)
         matn.lineBreakMode = .byWordWrapping
         matn.maximumNumberOfLines = 2

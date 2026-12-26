@@ -1,4 +1,4 @@
-// Bitta faylni matnga oʻgirish ishi: dekodlash → whisper → saqlash.
+// Bitta faylni matnga oʻgirish ishi: dekodlash → transkripsiya → saqlash.
 //
 // macOS'dagi `src/transcribe_job.swift` (`TranskripsiyaIshi`) ning
 // ekvivalenti. Boʻlaklash chegaralari, progress hisobi va xato xabarlari
@@ -27,7 +27,7 @@ namespace rubai {
 struct DiktovkaBand {
     // Mikrofon ochiq (yozilyapti).
     inline static bool mikrofon = false;
-    // Whisper'ga berilgan, natijasi hali kelmagan diktovkalar.
+    // Dvigatelga berilgan, natijasi hali kelmagan diktovkalar.
     inline static int transkripsiya = 0;
     static bool faol() { return mikrofon || transkripsiya > 0; }
 };

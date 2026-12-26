@@ -1,4 +1,4 @@
-﻿# Kotib — Windows uchun to'liq build.
+﻿# Voxly — Windows uchun to'liq build.
 #
 # Bajaradi: whisper.cpp (Vulkan) -> ilova -> o'rnatuvchi.
 #
@@ -15,13 +15,15 @@
 param(
     [string]$WorkDir = "D:\rubai",     # whisper.cpp va build artefaktlari (katta)
     [switch]$SkipWhisper,
-    [switch]$NoInstaller,
-    # Oflayn o'rnatuvchi: model .exe ichiga joylanadi (~800 MB), internet
-    # kerak emas. Ishonchsiz ulanishli foydalanuvchilar uchun.
-    [string]$BundleModel = ""
+    # O'rnatuvchi modelsiz: nutq modelini ilova tanlangan til uchun o'zi yuklaydi.
+    [switch]$NoInstaller
 )
 
 $ErrorActionPreference = 'Stop'
+
+# 1.3 dan dvigatel — tinyasr (Rust). Bu skript hali whisper.cpp yo'lida va
+# Voxly 1.3 ni yig'a olmaydi; ishlaydigan yo'l — macOS'da ./win/build-mac.sh.
+throw "build.ps1 is outdated (whisper.cpp). Build Voxly 1.3 on macOS: ./win/build-mac.sh"
 
 # Kompilyatsiya past ustuvorlikda — macOS'dagi `nice -n 10` ning oʻrni.
 # BelowNormal sinfini Windows bola jarayonlarga (cmake → cl.exe) meros qilib beradi.
@@ -76,7 +78,7 @@ New-Item -ItemType Directory -Force $WorkDir | Out-Null
 $Pins = Get-Content -Raw (Join-Path $Root 'scripts\bogliqliklar.env') | ConvertFrom-StringData
 $Versiya = (Get-Content -TotalCount 1 (Join-Path $Root 'VERSION')).Trim()
 if ($Versiya -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { Fail "VERSION noto'g'ri: '$Versiya'" }
-Write-Host "Kotib $Versiya"
+Write-Host "Voxly $Versiya"
 
 # ------------------------------------------------------------- whisper.cpp
 
@@ -136,7 +138,7 @@ $AppOut = Join-Path $AppBld 'Release'
 
 # Kerakli fayllar bor-yo'qligini tekshiramiz — o'rnatuvchi jimgina
 # yarim-ishlaydigan paket yig'ib qo'ymasligi uchun.
-$required = @('Kotib.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-vulkan.dll')
+$required = @('Voxly.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-vulkan.dll')
 foreach ($f in $required) {
     if (-not (Test-Path (Join-Path $AppOut $f))) { Fail "$f topilmadi ($AppOut)" }
 }
@@ -262,21 +264,12 @@ New-Item -ItemType Directory -Force $DistDir | Out-Null
 
 # Versiya rubai.iss ga shu yerdan beriladi (u VERSION ni oʻzi oʻqimaydi).
 $isccArgs = @("/DSourceDir=$AppOut", "/DAppVersion=$Versiya")
-if ($BundleModel) {
-    if (-not (Test-Path $BundleModel)) { Fail "Model topilmadi: $BundleModel" }
-    $size = (Get-Item $BundleModel).Length
-    if ($size -ne [long]$Pins.MODEL_HAJM) { Fail "Model hajmi noto'g'ri ($size bayt) — fayl chala yoki boshqa versiya" }
-    $hash = (Get-FileHash -Algorithm SHA256 $BundleModel).Hash.ToLower()
-    if ($hash -ne $Pins.MODEL_SHA256) { Fail "Model sha256 mos emas ($hash) — fayl buzilgan yoki boshqa" }
-    Write-Host "  Oflayn variant: model ichiga joylanadi ($([math]::Round($size/1MB)) MB)"
-    $isccArgs += "/DBundleModel=$BundleModel"
-}
 $isccArgs += (Join-Path $PSScriptRoot 'installer\rubai.iss')
 
 & $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) { Fail "o'rnatuvchi yig'ilmadi" }
 
-$mask = if ($BundleModel) { '*oflayn-setup.exe' } else { '*[0-9]-setup.exe' }
+$mask = '*-win-setup.exe'
 $setup = Get-ChildItem $DistDir -Filter $mask | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 Step "TAYYOR"
 Write-Host "  $($setup.FullName)  ($([math]::Round($setup.Length/1MB,1)) MB)" -ForegroundColor Green

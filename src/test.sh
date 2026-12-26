@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sof mantiq funksiyalari uchun testlar. AppKit/whisper'ga bog'liq kod
+# Sof mantiq funksiyalari uchun testlar. AppKit/dvigatelga bog'liq kod
 # bu yerda sinalmaydi — u qo'lda tekshiriladi (spec, 16-band).
 #
 # Oxirida versiya muvofiqligi ham tekshiriladi (`scripts/versiya-tekshir.sh`):
@@ -23,7 +23,11 @@ UNDER_TEST=()
 [ -f "$SRC/log_siyosati.swift" ] && UNDER_TEST+=("$SRC/log_siyosati.swift")
 [ -f "$SRC/saqlanmagan.swift" ]  && UNDER_TEST+=("$SRC/saqlanmagan.swift")
 
-swiftc -O "$ROOT"/tests/main.swift "$ROOT"/tests/test_*.swift "${UNDER_TEST[@]}" -o "$OUT/testlar"
+# Ikki platforma uchun umumiy sof C (matn qoidalari).
+clang -c "$SRC/nutq_matn.c" -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -o "$OUT/nutq_matn.o"
+
+swiftc -O -sanitize=address "$ROOT"/tests/main.swift "$ROOT"/tests/test_*.swift "${UNDER_TEST[@]}" \
+    "$OUT/nutq_matn.o" -import-objc-header "$SRC/nutq_matn.h" -o "$OUT/testlar"
 "$OUT/testlar"
 
 "$ROOT/scripts/versiya-tekshir.sh"
